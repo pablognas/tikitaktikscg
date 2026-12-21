@@ -45,15 +45,17 @@ def next_side(s):
     if s['turn']=='away': s['turn']='home'; return False
     s['turn']=None; return True
 
-def new_match(home,away,lineups,players,minutes,referee,second_half_possession,reserve_limit,sub_limit,first_possession='home',timeline_version=2,penalty_grid_cols=6):
+def selection_phase(s): return 'choose_player' if s.get('flow_version',1)>=2 else 'choose'
+
+def new_match(home,away,lineups,players,minutes,referee,second_half_possession,reserve_limit,sub_limit,first_possession='home',timeline_version=2,penalty_grid_cols=6,flow_version=2):
     gap=5 if timeline_version>=2 else 4
     require(len(minutes)==10 and all(type(x) is int and x>=0 for x in minutes) and (minutes[0]==0 if timeline_version>=2 else minutes[0]>=1) and all(b-a>=gap for a,b in zip(minutes,minutes[1:])), f'Informe 10 minutos-base, iniciando em 0 na nova cronologia, com intervalo mínimo de {gap} minutos.')
-    s={'timeline_version':timeline_version,'penalty_grid_cols':penalty_grid_cols,'home':home,'away':away,'round':1,'minutes':minutes,'referee':referee,'second_half_possession':second_half_possession,'first_possession':first_possession,'possession':first_possession,'reserve_limit':reserve_limit,'sub_limit':sub_limit,'score':{'home':0,'away':0},'official_score':None,'status':'playing','players':deepcopy(players),'initial_players':deepcopy(players),'lineups':deepcopy(lineups),'sides':{},'events':[],'choices':{},'cards':{},'goal':False,'pending':None}
+    s={'flow_version':flow_version,'timeline_version':timeline_version,'penalty_grid_cols':penalty_grid_cols,'home':home,'away':away,'round':1,'minutes':minutes,'referee':referee,'second_half_possession':second_half_possession,'first_possession':first_possession,'possession':first_possession,'reserve_limit':reserve_limit,'sub_limit':sub_limit,'score':{'home':0,'away':0},'official_score':None,'status':'playing','players':deepcopy(players),'initial_players':deepcopy(players),'lineups':deepcopy(lineups),'sides':{},'events':[],'choices':{},'cards':{},'goal':False,'pending':None}
     for side,ls in lineups.items():
         require(len(ls['reserves'])<=reserve_limit,'Limite de reservas excedido.')
         deck=list(ls['outfield']); RNG.shuffle(deck)
         s['sides'][side]={'goalkeeper':ls['goalkeeper'],'hand':deck[:3],'deck':deck[3:],'discard':[],'reserves':list(ls['reserves']),'removed':[],'substitutions':0,'initial_deck':deck[:]}
-    ordered(s,'choose'); log(s,'kickoff',minute=0,possession=first_possession)
+    ordered(s,selection_phase(s)); log(s,'kickoff',minute=0,possession=first_possession)
     return s
 
 def finish(s,wo=None):
@@ -83,7 +85,7 @@ def advance(s):
     s['round']+=1; s['choices']={}; s['goal']=False; s['pending']=None
     if s['round']==6:
         s['possession']=s['second_half_possession']; log(s,'second_half',minute=s['minutes'][5] if s.get('timeline_version',1)>=2 else max(s['minutes'][4],s['events'][-1]['minute']),possession=s['possession']); ordered(s,'reorganize_half')
-    else: ordered(s,'choose')
+    else: ordered(s,selection_phase(s))
 
 def resolve_duel(s):
     a=s['possession']; d=other(a); ca=s['choices'][a]; cd=s['choices'][d]
@@ -167,7 +169,7 @@ def command(s,side,action,data):
     require(s['status']=='playing','Partida não está ativa.',409); require(side in SIDES,'Equipe inválida.')
     z=side_zone(s,side); phase=s['phase']
     if action=='substitute':
-        require(phase=='choose' and not s['choices'],'Substituições somente entre rodadas, antes da escolha de cartas.')
+        require(phase==selection_phase(s) and not s['choices'],'Substituições somente entre rodadas, antes da escolha de cartas.')
         out=data.get('out'); incoming=data.get('in'); require(incoming in z['reserves'],'Reserva indisponível.'); require(z['substitutions']<s['sub_limit'],'Limite de substituições.')
         if out==z['goalkeeper']:
             z['goalkeeper']=incoming
@@ -175,7 +177,16 @@ def command(s,side,action,data):
             require(out in z['hand'],'Jogador de linha deve estar na mão.'); z['hand'][z['hand'].index(out)]=incoming
         z['reserves'].remove(incoming); z['removed'].append(out); z['substitutions']+=1; log(s,'substitution',side=side,out=out,incoming=incoming); return
     require(side==s['turn'],f'Vez de {s["turn"]}.',409)
-    if phase=='choose' and action=='choose':
+    if phase=='choose_player' and action=='choose_player':
+        pid=data.get('player'); require(pid in z['hand'],'Carta fora da mão.')
+        s['choices'][side]={'player':pid}
+        log(s,'active_player',s['minutes'][s['round']-1],side=side,player=pid)
+        if next_side(s): ordered(s,'choose_action')
+    elif phase=='choose_action' and action=='choose_action':
+        act=data.get('action'); require(act in (('ATK','CTRL') if s['possession']==side else ('DEF','CTRL')),'Ação incompatível com posse.')
+        s['choices'][side]['action']=act
+        if next_side(s): resolve_duel(s)
+    elif phase=='choose' and action=='choose':
         pid=data.get('player'); act=data.get('action'); require(pid in z['hand'],'Carta fora da mão.'); require(act in (('ATK','CTRL') if s['possession']==side else ('DEF','CTRL')),'Ação incompatível com posse.')
         s['choices'][side]={'player':pid,'action':act}
         if next_side(s): resolve_duel(s)
@@ -197,10 +208,21 @@ def command(s,side,action,data):
         z['hand']=hand[:]; z['discard']=[i for i in pool if i not in hand]; log(s,'reorganize',side=side,reason=phase)
         if next_side(s):
             if phase=='reorganize_penalty': s['phase']='penalty'; s['turn']=s['pending']['penalty_side']
-            elif phase=='reorganize_half': ordered(s,'choose')
+            elif phase=='reorganize_half': ordered(s,selection_phase(s))
             else: advance(s)
     elif phase=='penalty' and action=='penalty': penalty(s,side,data.get('player'))
-    elif phase=='renew' and action=='renew':
+    elif phase=='renew' and action=='draw' and s.get('flow_version',1)>=2:
+        if z['deck']:
+            z['hand'].append(z['deck'].pop(0)); s['phase']='discard'
+        else:
+            collective(s,side)
+            if next_side(s): after_renew(s)
+    elif phase=='discard' and action=='discard' and s.get('flow_version',1)>=2:
+        pid=data.get('discard'); require(pid in z['hand'],'Escolha uma das quatro cartas, inclusive a recém-comprada.')
+        z['hand'].remove(pid); z['discard'].append(pid); log(s,'renew',side=side)
+        if next_side(s): after_renew(s)
+        else: s['phase']='renew'
+    elif phase=='renew' and action=='renew' and s.get('flow_version',1)==1:
         if z['deck']:
             pid=data.get('discard'); require(pid in z['hand'],'Escolha uma carta da mão para descartar.'); z['hand'].remove(pid); z['discard'].append(pid); z['hand'].append(z['deck'].pop(0)); log(s,'renew',side=side)
         else: collective(s,side)
@@ -213,6 +235,10 @@ def public_view(s,side=None):
     for st,z in v['sides'].items():
         z.pop('initial_deck',None); z['deck_count']=len(z.pop('deck'))
         if st!=side: z['hand_count']=len(z.pop('hand'))
-    v['substitutions_open'] = s['phase']=='choose' and not s['choices']
+    v['substitutions_open'] = s['phase']==selection_phase(s) and not s['choices']
     if s['phase']=='choose': v['choices']={st:val for st,val in s['choices'].items() if st==side}
+    if s['phase'] in ('choose_player','choose_action'):
+        v['choices']={st:({**val} if st==side else {'player':val['player']}) for st,val in s['choices'].items()}
+    for st,z in v['sides'].items():
+        g=z['goalkeeper']; z['keeper_defense']={'printed':s['players'][g]['defense'],'adjusted':score(s,g,'DEF',role='goalkeeper'),'position_penalty':position_penalty(s,g,'goalkeeper')}
     return v
