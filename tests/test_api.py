@@ -1,0 +1,339 @@
+import tempfile, unittest, sqlite3
+from contextlib import closing
+from pathlib import Path
+from tiki.store import transaction, dump, load
+from unittest.mock import patch
+from fastapi.testclient import TestClient
+from tiki.api import create_app
+from tiki import match_engine as game, report
+
+ZERO={'energy':0,'injury':0,'risk':0}
+class ApiTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp=tempfile.TemporaryDirectory(); self.path=self.tmp.name+'/test.db'; self.c=TestClient(create_app(self.path)); self.teams={}; self.ids={}
+    def tearDown(self): self.c.close(); self.tmp.cleanup()
+    def call(self,method,url,body=None,status=200):
+        kw={} if body is None else {'json':body}; r=self.c.request(method,url,**kw); self.assertEqual(r.status_code,status,r.text); return r.json()
+    def test_ovr_above_300_create_update_persist_export(self):
+        player={'name':'Carta rara','position':'ATA','atk':108,'ctrl':105,'defense':101,'ovr':314}
+        p=self.call('POST','/players',player,201); pid=p['id']
+        self.assertEqual(p['ovr'],314)
+        self.assertEqual(self.call('PATCH',f'/players/{pid}',{'ovr':325})['ovr'],325)
+        for invalid in (-1, 300.5, '310', True):
+            self.call('PATCH',f'/players/{pid}',{'ovr':invalid},422)
+            self.call('POST','/players',{**player,'ovr':invalid},422)
+        self.assertEqual(self.call('GET',f'/players/{pid}')['ovr'],325)
+        self.assertEqual(self.call('GET','/data/export?scope=players')['data']['players'][0]['ovr'],325)
+        backup=self.c.get('/data/export?format=sqlite'); self.assertEqual(backup.status_code,200)
+        dest=Path(self.tmp.name)/'ovr_backup.sqlite3'; dest.write_bytes(backup.content)
+        with TestClient(create_app(dest)) as restored:
+            self.assertEqual(restored.get(f'/players/{pid}').json()['ovr'],325)
+        with TestClient(create_app(self.path)) as reopened:
+            self.assertEqual(reopened.get(f'/players/{pid}').json()['ovr'],325)
+        self.assertIsNone(self.call('PATCH',f'/players/{pid}',{'ovr':None})['ovr'])
+        self.assertEqual(self.call('PATCH',f'/players/{pid}',{'ovr':0})['ovr'],0)
+
+    def seed(self,n=10):
+        for side in ('home','away'):
+            tid=self.call('POST','/teams',{'name':side,'country':'Teste'},201)['id']; self.teams[side]=tid; ids=[]
+            for i in range(n+2):
+                body={'name':f'{side}-{i}','team_id':tid,'position':'GOL' if i==0 else 'ATA','atk':90 if side=='home' else 60,'ctrl':70,'defense':50,'condition':ZERO,'penalty_shot':[1,1],'penalty_cover':[[1,2]]}
+                ids.append(self.call('POST','/players',body,201)['id'])
+            self.ids[side]=ids
+            self.call('PUT',f'/teams/{tid}/default-lineup',{'goalkeeper':ids[0],'outfield':ids[1:n+1],'reserves':[ids[-1]]})
+    def draft(self):
+        ref=self.call('POST','/referees',{'name':'Teste','red':1,'yellow':3,'foul':5},201)
+        return self.call('POST','/matches',{'home':self.teams['home'],'away':self.teams['away'],'minutes':[0,9,18,27,36,45,54,63,72,81],'referee_id':ref['id'],'first_possession':'home','second_half_possession':'away','reserve_limit':5,'sub_limit':5},201)
+    def start(self,m): return self.call('POST',f'/matches/{m["id"]}/start',{'version':m['version']})
+    def state(self,m,side=None): return self.call('GET',f'/matches/{m["id"]}'+(f'?side={side}' if side else ''))
+    def cmd(self,m,side,action,data=None,status=200): return self.call('POST',f'/matches/{m["id"]}/commands',{'version':m['version'],'side':side,'action':action,'data':data or {}},status)
+    def choose(self,m,side):
+        view=self.state(m,side); action='ATK' if view['possession']==side else 'DEF'; return self.cmd(m,side,'choose',{'player':view['sides'][side]['hand'][0],'action':action})
+    def step(self,m):
+        side=m['turn']; phase=m['phase']; v=self.state(m,side); z=v['sides'][side]
+        if phase=='choose': return self.choose(m,side)
+        if phase=='rough': return self.cmd(m,side,'rough',{'use':False})
+        if phase=='shoot': return self.cmd(m,side,'shoot',{'use':True})
+        if phase=='renew': return self.cmd(m,side,'renew',{'discard':z['hand'][0]} if z['deck_count'] else {})
+        if phase.startswith('reorganize'): return self.cmd(m,side,'reorganize',{'hand':z['hand']})
+        self.fail(f'unexpected {phase}')
+    def test_full_match_persists_and_hides(self):
+        self.seed(); m=self.draft(); mid=m['id']; pid=self.ids['home'][1]
+        ls=m['preparation']['home']['lineup']; swapped={**ls,'outfield':ls['outfield'][1:]+ls['reserves'],'reserves':[pid]}
+        m=self.call('PUT',f'/matches/{mid}/prepare/home?version=0',{'lineup':swapped,'conditions':{pid:{'energy':8,'injury':0,'risk':1}}}); m=self.start(m)
+        a=self.state(m,'away'); self.assertEqual(a['sides']['away']['deck_count'],7); self.assertNotIn('deck',a['sides']['away']); self.assertNotIn('hand',a['sides']['home'])
+        self.assertEqual(self.call('GET',f'/teams/{self.teams["home"]}')['default_lineup'],ls)
+        self.call('POST',f'/players/{pid}/transfer',{'to_team_id':None,'reason':'teste'},409)
+        m=self.choose(m,'away'); self.assertEqual(self.state(m,'home')['choices'],{})
+        self.assertFalse(any(e['type']=='player_choices' for e in self.call('GET',f'/matches/{mid}/export?format=json')['events']))
+        self.cmd({**m,'version':m['version']-1},'home','choose',{},409)
+        for _ in range(200):
+            if m['status']=='finished': break
+            m=self.step(m)
+        self.assertEqual(m['status'],'finished'); self.assertEqual(m['round'],10)
+        audit=self.call('GET',f'/matches/{mid}/audit'); self.assertEqual(len([e for e in audit['events'] if e['type']=='duel']),10)
+        self.assertEqual([e['minute'] for e in audit['events'] if e['type']=='player_choices'],audit['minutes'])
+        self.assertEqual([e['minute'] for e in audit['events']],sorted(e['minute'] for e in audit['events']))
+        self.assertEqual(next(e['minute'] for e in audit['events'] if e['type']=='second_half'),audit['minutes'][5])
+        self.assertEqual(len([e for e in audit['events'] if e['type']=='collective_wear']),6)
+        for side in ('home','away'):
+            self.assertCountEqual(audit['sides'][side]['initial_deck'],audit['lineups'][side]['outfield'])
+        self.assertEqual(self.call('GET',f'/players/{pid}')['condition']['risk'],1)
+        new=TestClient(create_app(self.path)); self.assertEqual(new.get(f'/matches/{mid}').json()['status'],'finished'); new.close()
+        transfer=self.call('POST',f'/players/{pid}/transfer',{'to_team_id':None,'reason':'teste'}); self.assertTrue(transfer['default_lineup_invalidated']); self.assertIsNone(self.call('GET',f'/teams/{self.teams["home"]}')['default_lineup'])
+    def test_keeper_outfield_default_and_preparation(self):
+        self.seed(n=7)
+        ids=self.ids['home']; tid=self.teams['home']; keeper=ids[1]
+        # Editing the printed position must not invalidate an otherwise legal lineup.
+        self.call('PATCH',f'/players/{keeper}',{'position':'GOL','ovr':315})
+        ls={'goalkeeper':ids[0],'outfield':ids[1:8],'reserves':[ids[-1]]}
+        self.call('PUT',f'/teams/{tid}/default-lineup',ls)
+        m=self.draft()
+        m=self.call('PUT',f'/matches/{m["id"]}/prepare/home?version=0',{'lineup':ls,'conditions':{keeper:{'energy':2,'injury':1,'risk':0}}})
+        with patch.object(game.RNG,'shuffle',side_effect=lambda x:None): m=self.start(m)
+        self.assertIn(keeper,self.state(m,'home')['sides']['home']['hand'])
+        self.assertEqual(m['players'][keeper]['position'],'GOL')
+        self.assertEqual(m['players'][keeper]['ovr'],315)
+        m=self.choose(m,'away')
+        m=self.cmd(m,'home','choose',{'player':keeper,'action':'ATK'})
+        event=next(e for e in m['events'] if e['type']=='player_choices')
+        self.assertEqual(event['results']['home'],71) # 90 - 4 - 5 - 10
+        self.assertEqual(event['position_penalties'],{'home':10,'away':0})
+        m=self.cmd(m,'away','rough',{'use':False})
+        m=self.cmd(m,'home','shoot',{'use':True})
+        shot=next(e for e in m['events'] if e['type']=='shot')
+        self.assertEqual(shot['attack'],71); self.assertEqual(shot['defense'],50)
+        self.assertIn('−10 improvisação',self.c.get(f'/matches/{m["id"]}/export?format=txt').text)
+        self.assertEqual(self.call('GET',f'/players/{keeper}')['atk'],90)
+        self.assertEqual(self.call('GET',f'/teams/{tid}')['default_lineup'],ls)
+
+    def test_keeper_reserve_can_enter_outfield_and_role_penalties(self):
+        self.seed(n=7)
+        ids=self.ids['home']; incoming=ids[-1]
+        self.call('PATCH',f'/players/{incoming}',{'position':'GOL'})
+        m=self.start(self.draft()); out=self.state(m,'home')['sides']['home']['hand'][0]
+        m=self.cmd(m,'home','substitute',{'out':out,'in':incoming})
+        z=self.state(m,'home')['sides']['home']; self.assertIn(incoming,z['hand']); self.assertIn(out,z['removed'])
+        audit=self.state(m,'home')
+        for action,key in [('ATK','atk'),('CTRL','ctrl'),('DEF','defense')]:
+            self.assertEqual(game.score(audit,incoming,action),audit['players'][incoming][key]-10)
+            self.assertEqual(game.score(audit,out,action),audit['players'][out][key])
+        self.assertEqual(game.score(audit,ids[0],'DEF',role='goalkeeper'),50)
+        self.assertEqual(game.score(audit,out,'DEF',role='goalkeeper'),40)
+
+    def test_keeper_outfield_penalty_grid_unmodified(self):
+        self.seed(n=7); ids=self.ids['home']; kicker=ids[1]
+        self.call('PATCH',f'/players/{kicker}',{'position':'GOL','penalty_shot':[[4,6]]})
+        with patch.object(game.RNG,'shuffle',side_effect=lambda x:None): m=self.start(self.draft())
+        m=self.choose(m,'away'); m=self.cmd(m,'home','choose',{'player':kicker,'action':'ATK'})
+        with patch.object(game.RNG,'randint',side_effect=[2,12]): m=self.cmd(m,'away','rough',{'use':True})
+        for side in ('away','home'):
+            m=self.cmd(m,side,'reorganize',{'hand':self.state(m,side)['sides'][side]['hand']})
+        before=m['players'][kicker]['condition']
+        m=self.cmd(m,'home','penalty',{'player':kicker})
+        event=next(e for e in m['events'] if e['type']=='penalty')
+        self.assertEqual(event['cell'],[4,6]); self.assertFalse(event['saved'])
+        self.assertEqual(m['players'][kicker]['condition'],before)
+
+    def test_penalty_and_yellow_minutes(self):
+        self.seed(n=7); m=self.start(self.draft())
+        with patch.object(game.RNG,'randint',side_effect=[2,12]):
+            m=self.choose(m,'away'); m=self.choose(m,'home'); self.assertEqual(m['phase'],'rough'); self.assertEqual(m['turn'],'away'); m=self.cmd(m,'away','rough',{'use':True})
+        self.assertEqual(m['phase'],'reorganize_penalty')
+        for side in ('away','home'):
+            v=self.state(m,side); m=self.cmd(m,side,'reorganize',{'hand':v['sides'][side]['hand']})
+        v=self.state(m,'home'); m=self.cmd(m,'home','penalty',{'player':v['sides']['home']['hand'][0]})
+        events=m['events']; award=next(e for e in events if e['type']=='penalty_awarded'); yellow=next(e for e in events if e['type']=='yellow_card'); pen=next(e for e in events if e['type']=='penalty'); self.assertEqual((award['minute'],yellow['minute'],pen['minute']),(2,3,4)); self.assertEqual(next(e['minute'] for e in events if e['type']=='rough_play'),1);  self.assertEqual(m['score']['home'],1)
+    def prepare_penalty(self, targets, cover, rows=4):
+        self.seed(n=7)
+        for pid in self.ids['home'][1:]:
+            self.call('PATCH',f'/players/{pid}',{'penalty_shot':targets,'grid_rows':rows,'grid_cols':8 if rows==6 else 6})
+        self.call('PATCH',f'/players/{self.ids["away"][0]}',{'penalty_cover':cover})
+        m=self.start(self.draft())
+        m=self.choose(m,'away'); m=self.choose(m,'home')
+        with patch.object(game.RNG,'randint',side_effect=[2,12]):
+            m=self.cmd(m,'away','rough',{'use':True})
+        for side in ('away','home'):
+            v=self.state(m,side); m=self.cmd(m,side,'reorganize',{'hand':v['sides'][side]['hand']})
+        return m,self.state(m,'home')['sides']['home']['hand'][0]
+    def test_multiple_penalty_targets_saved(self):
+        m,pid=self.prepare_penalty([[1,1],[4,6]],[[1,1]])
+        before=self.state(m,'home')['players'][pid]['condition']
+        with patch.object(game.RNG,'choice',return_value=(1,1)) as choice:
+            m=self.cmd(m,'home','penalty',{'player':pid})
+            choice.assert_called_once_with([(1,1),(4,6)])
+        pen=next(e for e in m['events'] if e['type']=='penalty')
+        self.assertTrue(pen['saved']); self.assertEqual(pen['selected_cell'],[1,1]); self.assertEqual(m['score']['home'],0)
+        self.assertEqual(m['players'][pid]['condition'],before)
+    def test_multiple_penalty_targets_goal_and_conversion(self):
+        m,pid=self.prepare_penalty([[2,1],[6,8]],[[1,1]],6)
+        with patch.object(game.RNG,'choice',return_value=(6,8)) as choice:
+            m=self.cmd(m,'home','penalty',{'player':pid})
+            choice.assert_called_once_with([(2,1),(6,8)])
+        pen=next(e for e in m['events'] if e['type']=='penalty')
+        self.assertFalse(pen['saved']); self.assertEqual(pen['cell'],[4,6]); self.assertEqual(pen['selected_cell'],[6,8]); self.assertEqual(m['score']['home'],1)
+    def test_invalid_penalty_map(self):
+        self.seed(); pid=self.ids['home'][1]
+        for cells in ([],[[1,1],[1,1]],[[5,1]],[[1,7]],[[1,8]],[[1,9]]):
+            self.call('PATCH',f'/players/{pid}',{'penalty_shot':cells},422)
+        self.call('PATCH',f'/players/{pid}',{'penalty_shot':[[1,1],[4,6]]})
+    def test_legacy_player_metadata_and_grid_rules(self):
+        self.seed(); pid=self.ids['home'][1]
+        with transaction(self.path,True) as db:
+            p=load(db.execute('SELECT data FROM players WHERE id=?',(pid,)).fetchone()['data']); p.pop('grid_cols'); p['penalty_shot']=[[4,8]]
+            db.execute('UPDATE players SET data=? WHERE id=?',(dump(p),pid))
+        updated=self.call('PATCH',f'/players/{pid}',{'name':'Legado'})
+        self.assertEqual(updated['grid_cols'],8); self.assertEqual(updated['penalty_shot'],[[4,8]])
+        self.call('PATCH',f'/players/{pid}',{'grid_cols':6},422)
+        self.call('PATCH',f'/players/{pid}',{'grid_rows':6,'grid_cols':6},422)
+        self.assertEqual([game.convert_grid((1,i),4,8,6)[1] for i in range(1,9)],[1,2,2,3,4,5,5,6])
+        self.assertEqual(game.convert_grid((4,8),4,8,8),(4,8))
+    def test_legacy_active_match_penalty_preserves_old_grid(self):
+        m,pid=self.prepare_penalty([[2,1],[6,8]],[[1,1]],6)
+        with transaction(self.path,True) as db:
+            s=load(db.execute('SELECT data FROM matches WHERE id=?',(m['id'],)).fetchone()['data']); s.pop('penalty_grid_cols')
+            for p in s['players'].values(): p.pop('grid_cols',None)
+            db.execute('UPDATE matches SET data=? WHERE id=?',(dump(s),m['id']))
+        with patch.object(game.RNG,'choice',return_value=(6,8)):
+            m=self.cmd(m,'home','penalty',{'player':pid})
+        pen=next(e for e in m['events'] if e['type']=='penalty')
+        self.assertEqual(pen['cell'],[4,8]); self.assertEqual(pen['normalized_grid_cols'],8)
+    def test_mixed_maps_defense(self):
+        m,pid=self.prepare_penalty([[1,2],[1,3]],[[1,2]],6)
+        with patch.object(game.RNG,'choice',return_value=(1,3)):
+            m=self.cmd(m,'home','penalty',{'player':pid})
+        pen=next(e for e in m['events'] if e['type']=='penalty')
+        self.assertTrue(pen['saved']); self.assertEqual(pen['cell'],[1,2]); self.assertEqual(pen['normalized_grid_cols'],6)
+    def test_data_export_and_restore(self):
+        self.seed(); m=self.start(self.draft()); m=self.choose(m,'away')
+        # A exportação administrativa é completa; a súmula permanece pública.
+        data=self.call('GET','/data/export')['data']; self.assertEqual(set(data),{'teams','players','referees','transfers','matches'})
+        self.assertEqual(len(data['teams']),2); self.assertEqual(len(data['referees']),1)
+        state=data['matches'][0]; self.assertEqual(state['version'],m['version']); self.assertIn('deck',state['sides']['away']); self.assertIn('away',state['choices'])
+        for scope in data:
+            subset=self.call('GET',f'/data/export?scope={scope}')['data']; self.assertEqual(subset,{scope:data[scope]})
+        self.assertEqual(self.c.get('/data/export?format=sqlite&scope=players').status_code,422)
+        r=self.c.get('/data/export?format=sqlite'); self.assertEqual(r.status_code,200); self.assertIn('.sqlite3',r.headers['content-disposition']); self.assertTrue(r.content.startswith(b'SQLite format 3'))
+        dest=Path(self.tmp.name)/'restored.sqlite3'; dest.write_bytes(r.content)
+        with closing(sqlite3.connect(dest)) as db: self.assertEqual(db.execute('PRAGMA integrity_check').fetchone()[0],'ok')
+        with TestClient(create_app(dest)) as restored:
+            self.assertEqual(restored.get('/data/export').json()['data'],data)
+            view=restored.get(f'/matches/{m["id"]}?side=away').json(); self.assertEqual(view['choices'],state['choices']); self.assertEqual(view['sides']['away']['hand'],state['sides']['away']['hand'])
+        self.assertEqual(self.call('GET','/data/export')['data'],data)
+    def test_import_full_json_and_sqlite_resume(self):
+        self.seed(); m=self.start(self.draft()); m=self.choose(m,'away')
+        expected=self.call('GET','/data/export')['data']
+        for fmt in ('json','sqlite'):
+            raw=self.c.get('/data/export?format='+fmt).content
+            target=Path(self.tmp.name)/('import-'+fmt+'.db')
+            with TestClient(create_app(target)) as dest:
+                dest.post('/teams',json={'name':'Anterior','country':'Teste'})
+                old=dest.get('/data/export').json()['data']
+                url='/data/import?mode=replace'
+                r=dest.post(url,content=raw); self.assertEqual(r.status_code,200,r.text)
+                self.assertEqual(dest.get('/data/export').json()['data'],old)
+                self.assertEqual(dest.post(url+'&preview=false',content=raw).status_code,409)
+                r=dest.post(url+'&preview=false&confirm=true',content=raw); self.assertEqual(r.status_code,200,r.text)
+                self.assertEqual(dest.get('/data/export').json()['data'],expected)
+                backup=dest.get('/data/backups/'+r.json()['backup']); self.assertEqual(backup.status_code,200)
+                oldpath=Path(self.tmp.name)/('old-'+fmt+'.db'); oldpath.write_bytes(backup.content)
+                with TestClient(create_app(oldpath)) as restored:
+                    self.assertEqual(restored.get('/data/export').json()['data'],old)
+                view=dest.get(f'/matches/{m["id"]}?side=home').json()
+                res=dest.post(f'/matches/{m["id"]}/commands',json={'version':view['version'],'side':'home','action':'choose','data':{'player':view['sides']['home']['hand'][0],'action':'ATK'}})
+                self.assertEqual(res.status_code,200,res.text)
+    def test_partial_import_idempotent_and_conflict_rollback(self):
+        self.seed(); raw=self.c.get('/data/export?scope=referees').json()
+        raw['data']['referees']=[{'id':'ref-a','name':'A','red':1,'yellow':2,'foul':3}]
+        url='/data/import?mode=merge&preview=false'
+        r=self.c.post(url,json=raw); self.assertEqual(r.status_code,200,r.text); self.assertEqual(r.json()['inserted']['referees'],1)
+        r=self.c.post(url,json=raw); self.assertEqual(r.status_code,200,r.text); self.assertEqual(r.json()['skipped']['referees'],1)
+        raw['data']['referees'].insert(0,{'id':'new','name':'Novo','red':1,'yellow':2,'foul':3}); raw['data']['referees'][1]['name']='Conflito'
+        r=self.c.post(url,json=raw); self.assertEqual(r.status_code,409,r.text)
+        self.assertEqual(len(self.call('GET','/referees')),1)
+        self.assertEqual(self.c.post('/data/import?mode=replace&preview=false&confirm=true',json=raw).status_code,422)
+    def test_import_invalid_and_missing_refs(self):
+        self.seed(); old=self.call('GET','/data/export')['data']; raw=self.c.get('/data/export?scope=players').json()
+        raw['data']['players'][0]['id']='new'; raw['data']['players'][0]['team_id']='missing'
+        raw['data']['players']=raw['data']['players'][:1]
+        url='/data/import?preview=false'
+        self.assertEqual(self.c.post(url,json=raw).status_code,422)
+        self.assertEqual(self.c.post(url,content=b'invalid').status_code,422)
+        self.assertEqual(self.c.post(url,json={'events':[]}).status_code,422)
+        self.assertEqual(self.call('GET','/data/export')['data'],old)
+    def test_import_transfer_and_finished_match(self):
+        self.seed(); m=self.start(self.draft())
+        for _ in range(200):
+            if m['status']=='finished': break
+            m=self.step(m)
+        self.assertEqual(m['status'],'finished')
+        self.call('POST',f'/players/{self.ids["home"][1]}/transfer',{'to_team_id':self.teams['away'],'reason':'teste'})
+        raw=self.c.get('/data/export').content; expected=self.call('GET','/data/export')['data']
+        with TestClient(create_app(Path(self.tmp.name)/'finished.db')) as dest:
+            r=dest.post('/data/import?mode=replace&preview=false&confirm=true',content=raw); self.assertEqual(r.status_code,200,r.text)
+            self.assertEqual(dest.get('/data/export').json()['data'],expected)
+            self.assertEqual(dest.get(f'/matches/{m["id"]}/export?format=json').json(),self.call('GET',f'/matches/{m["id"]}/export?format=json'))
+
+    def test_export(self):
+        m,pid=self.prepare_penalty([[1,1],[4,6]],[[1,1]])
+        with patch.object(game.RNG,'choice',return_value=(4,6)):
+            m=self.cmd(m,'home','penalty',{'player':pid})
+        url=f'/matches/{m["id"]}/export'
+        r=self.c.get(url+'?format=json'); self.assertEqual(r.status_code,200); self.assertIn('.json',r.headers['content-disposition'])
+        data=r.json(); self.assertEqual(data['events'],m['events']); self.assertFalse(data['complete']); self.assertNotIn('sides',data); self.assertEqual(data['teams']['home']['name'],'home'); self.assertEqual(data['referee']['name'],'Teste')
+        r=self.c.get(url+'?format=txt'); self.assertEqual(r.status_code,200); self.assertIn('.txt',r.headers['content-disposition']); self.assertIn('Cobrança de pênalti',r.text); self.assertIn('00\' | R01 | #002 | Escolha dos jogadores',r.text); self.assertNotIn('Revelação das cartas',r.text); self.assertIn('04\' | R01',r.text); self.assertIn('GOL',r.text); self.assertIn('registro parcial',r.text)
+        self.assertEqual(self.c.get(url+'?format=pdf').status_code,422)
+        for _ in range(200):
+            if m['status']=='finished': break
+            m=self.step(m)
+        data=self.call('GET',url+'?format=json'); self.assertTrue(data['complete']); self.assertEqual(data['official_score'],m['official_score'])
+        self.call('PATCH',f'/teams/{self.teams["home"]}',{'name':'Alterado'})
+        self.assertEqual(self.call('GET',url+'?format=json')['teams']['home']['name'],'home')
+    def test_direct_red_wo(self):
+        self.seed(n=6); m=self.start(self.draft()); m=self.choose(m,'away'); m=self.choose(m,'home')
+        with patch.object(game.RNG,'randint',side_effect=[1,12]): m=self.cmd(m,'away','rough',{'use':True})
+        self.assertEqual(m['status'],'finished'); self.assertEqual(m['official_score'],{'home':3,'away':0}); self.assertFalse(any(e['type']=='penalty' for e in m['events']))
+    def test_second_yellow_timeline(self):
+        self.seed(n=8); m=self.start(self.draft())
+        offender=self.state(m,'away')['sides']['away']['hand'][0]
+        m=self.cmd(m,'away','choose',{'player':offender,'action':'DEF'}); m=self.choose(m,'home')
+        with patch.object(game.RNG,'randint',side_effect=[2,12]):
+            m=self.cmd(m,'away','rough',{'use':True})
+        for side in ('away','home'):
+            z=self.state(m,side)['sides'][side]; m=self.cmd(m,side,'reorganize',{'hand':z['hand']})
+        m=self.cmd(m,'home','penalty',{'player':self.state(m,'home')['sides']['home']['hand'][0]})
+        for side in ('away','home'):
+            z=self.state(m,side)['sides'][side]; m=self.cmd(m,side,'renew',{'discard':next(p for p in z['hand'] if p!=offender)})
+        for side in ('away','home'):
+            z=self.state(m,side)['sides'][side]; m=self.cmd(m,side,'reorganize',{'hand':z['hand']})
+        self.assertEqual(m['round'],2); self.assertEqual(m['possession'],'away')
+        m=self.cmd(m,'away','choose',{'player':offender,'action':'ATK'})
+        m=self.cmd(m,'home','choose',{'player':self.state(m,'home')['sides']['home']['hand'][0],'action':'CTRL'})
+        self.assertEqual(m['turn'],'away')
+        with patch.object(game.RNG,'randint',side_effect=[2,12]):
+            m=self.cmd(m,'away','rough',{'use':True})
+        if m['phase']=='replace_expulsion':
+            z=self.state(m,'away')['sides']['away']; m=self.cmd(m,'away','replace_expulsion',{'player':z['discard'][0]})
+        for side in ('away','home'):
+            z=self.state(m,side)['sides'][side]; m=self.cmd(m,side,'reorganize',{'hand':z['hand']})
+        m=self.cmd(m,'home','penalty',{'player':self.state(m,'home')['sides']['home']['hand'][0]})
+        events=[(e['type'],e['minute']) for e in m['events'] if e['round']==2 and e['type'] in ('player_choices','rough_play','penalty_awarded','yellow_card','red_card','penalty','goal')]
+        self.assertEqual(events,[('player_choices',9),('rough_play',10),('penalty_awarded',11),('yellow_card',12),('red_card',13),('penalty',14),('goal',14)])
+    def test_legacy_report_and_pregame_filter(self):
+        state={'events':[{'type':'initial_reveal','seq':1,'minute':0},{'type':'duel_reveal','seq':2,'minute':9,'choices':{}}]}
+        self.assertEqual(report.sporting_events(state),[{'type':'player_choices','seq':2,'minute':9,'choices':{}}])
+        self.assertEqual(state['events'][1]['type'],'duel_reveal')
+    def test_referee_snapshot(self):
+        self.seed(); m=self.draft(); rid=m['referee_id']
+        self.call('PATCH',f'/referees/{rid}',{'red':6},422)
+        r=self.call('PATCH',f'/referees/{rid}',{'name':'Novo nome','foul':7}); self.assertEqual(r['foul'],7)
+        self.assertEqual(self.call('GET',f'/referees/{rid}')['name'],'Novo nome')
+        self.assertEqual(len(self.call('GET','/referees')),1)
+        m=self.start(m); self.assertEqual(m['referee']['foul'],5); self.assertEqual(m['referee_id'],rid)
+    def test_invalid_and_transfer(self):
+        self.seed(); pid=self.ids['home'][1]; t=self.teams['away']; self.call('PATCH',f'/players/{pid}',{'team_id':t},422)
+        self.call('PATCH',f'/players/{pid}',{'condition':{'energy':8,'injury':0,'risk':0}},422)
+        r=self.call('POST',f'/players/{pid}/transfer',{'to_team_id':t,'reason':'teste'}); self.assertEqual(r['player']['team_id'],t)
+        m=self.draft(); self.call('POST',f'/matches/{m["id"]}/start',{'version':0},422)
+
+if __name__=='__main__': unittest.main()

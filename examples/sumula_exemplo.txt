@@ -1,0 +1,100 @@
+TIKI-TAKTIKS CARD GAME — SÚMULA DE EVENTOS
+Partida: 4ad8265409ea4556a462a0dc1ec2a48e | Revisão: 77
+home x away
+Competição: Não informada
+Árbitro: Teste
+Estado: finished
+Placar de mesa: 5 x 4
+Placar oficial: 5 x 4
+
+EVENTOS (ordem de registro)
+00' | R01 | #001 | Início da partida — {"possession": "home"}
+00' | R01 | #002 | Escolha dos jogadores — home: home-4 (Ataque) | away: away-7 (Defesa)
+01' | R01 | #003 | Jogo brusco — {"side": "away", "player": "away-7", "target": "home-4", "die": 2, "resistance": 12, "injury_added": 0}
+02' | R01 | #004 | Pênalti marcado — {"side": "home", "offender": "away-7"}
+03' | R01 | #005 | Cartão amarelo — away-7 (away)
+03' | R01 | #006 | Reorganização da mão — {"side": "away", "reason": "reorganize_penalty"}
+03' | R01 | #007 | Reorganização da mão — {"side": "home", "reason": "reorganize_penalty"}
+04' | R01 | #008 | Cobrança de pênalti — home-4 x away-0: célula [4, 8] — GOL; {"side": "home", "player": "home-4", "keeper": "away-0", "cell": [4, 8], "saved": false, "shot_candidates": [[1, 1], [4, 8]], "selected_cell": [4, 8], "shot_grid_rows": 4, "keeper_coverage": [[1, 1]]}
+04' | R01 | #009 | Gol — home-4 (home) — pênalti
+04' | R01 | #010 | Renovação da mão — {"side": "away"}
+04' | R01 | #011 | Renovação da mão — {"side": "home"}
+04' | R01 | #012 | Reorganização da mão — {"side": "away", "reason": "reorganize_goal"}
+04' | R01 | #013 | Reorganização da mão — {"side": "home", "reason": "reorganize_goal"}
+09' | R02 | #014 | Escolha dos jogadores — home: home-1 (Defesa) | away: away-4 (Ataque)
+10' | R02 | #015 | Duelo — {"winner": "away", "results": {"away": 60, "home": 50}, "players": {"away": "away-4", "home": "home-1"}, "actions": {"away": "ATK", "home": "DEF"}}
+11' | R02 | #016 | Finalização — {"side": "away", "player": "away-4", "keeper": "home-0", "attack": 60, "defense": 50, "saved": false}
+11' | R02 | #017 | Gol — away-4 (away)
+11' | R02 | #018 | Renovação da mão — {"side": "away"}
+11' | R02 | #019 | Renovação da mão — {"side": "home"}
+11' | R02 | #020 | Reorganização da mão — {"side": "away", "reason": "reorganize_goal"}
+11' | R02 | #021 | Reorganização da mão — {"side": "home", "reason": "reorganize_goal"}
+18' | R03 | #022 | Escolha dos jogadores — home: home-7 (Ataque) | away: away-2 (Defesa)
+19' | R03 | #023 | Duelo — {"winner": "home", "results": {"home": 90, "away": 50}, "players": {"home": "home-7", "away": "away-2"}, "actions": {"home": "ATK", "away": "DEF"}}
+20' | R03 | #024 | Finalização — {"side": "home", "player": "home-7", "keeper": "away-0", "attack": 90, "defense": 50, "saved": false}
+20' | R03 | #025 | Gol — home-7 (home)
+20' | R03 | #026 | Renovação da mão — {"side": "away"}
+20' | R03 | #027 | Renovação da mão — {"side": "home"}
+20' | R03 | #028 | Reorganização da mão — {"side": "away", "reason": "reorganize_goal"}
+20' | R03 | #029 | Reorganização da mão — {"side": "home", "reason": "reorganize_goal"}
+27' | R04 | #030 | Escolha dos jogadores — home: home-5 (Defesa) | away: away-1 (Ataque)
+28' | R04 | #031 | Duelo — {"winner": "away", "results": {"away": 60, "home": 50}, "players": {"away": "away-1", "home": "home-5"}, "actions": {"away": "ATK", "home": "DEF"}}
+29' | R04 | #032 | Finalização — {"side": "away", "player": "away-1", "keeper": "home-0", "attack": 60, "defense": 48, "saved": false}
+29' | R04 | #033 | Gol — away-1 (away)
+29' | R04 | #034 | Renovação da mão — {"side": "away"}
+29' | R04 | #035 | Renovação da mão — {"side": "home"}
+29' | R04 | #036 | Reorganização da mão — {"side": "away", "reason": "reorganize_goal"}
+29' | R04 | #037 | Reorganização da mão — {"side": "home", "reason": "reorganize_goal"}
+36' | R05 | #038 | Escolha dos jogadores — home: home-2 (Ataque) | away: away-6 (Defesa)
+37' | R05 | #039 | Duelo — {"winner": "home", "results": {"home": 90, "away": 50}, "players": {"home": "home-2", "away": "away-6"}, "actions": {"home": "ATK", "away": "DEF"}}
+38' | R05 | #040 | Finalização — {"side": "home", "player": "home-2", "keeper": "away-0", "attack": 90, "defense": 48, "saved": false}
+38' | R05 | #041 | Gol — home-2 (home)
+38' | R05 | #042 | Desgaste coletivo — {"side": "away", "players": ["away-6", "away-3", "away-5"]}
+38' | R05 | #043 | Desgaste coletivo — {"side": "home", "players": ["home-2", "home-6", "home-3"]}
+38' | R05 | #044 | Reorganização da mão — {"side": "away", "reason": "reorganize_goal"}
+38' | R05 | #045 | Reorganização da mão — {"side": "home", "reason": "reorganize_goal"}
+45' | R06 | #046 | Início do segundo tempo — {"possession": "away"}
+45' | R06 | #047 | Reorganização da mão — {"side": "away", "reason": "reorganize_half"}
+45' | R06 | #048 | Reorganização da mão — {"side": "home", "reason": "reorganize_half"}
+45' | R06 | #049 | Escolha dos jogadores — home: home-2 (Defesa) | away: away-6 (Ataque)
+46' | R06 | #050 | Duelo — {"winner": "away", "results": {"away": 56, "home": 46}, "players": {"away": "away-6", "home": "home-2"}, "actions": {"away": "ATK", "home": "DEF"}}
+47' | R06 | #051 | Finalização — {"side": "away", "player": "away-6", "keeper": "home-0", "attack": 56, "defense": 46, "saved": false}
+47' | R06 | #052 | Gol — away-6 (away)
+47' | R06 | #053 | Desgaste coletivo — {"side": "away", "players": ["away-6", "away-3", "away-5"]}
+47' | R06 | #054 | Desgaste coletivo — {"side": "home", "players": ["home-2", "home-6", "home-3"]}
+47' | R06 | #055 | Reorganização da mão — {"side": "away", "reason": "reorganize_goal"}
+47' | R06 | #056 | Reorganização da mão — {"side": "home", "reason": "reorganize_goal"}
+54' | R07 | #057 | Escolha dos jogadores — home: home-2 (Ataque) | away: away-6 (Defesa)
+55' | R07 | #058 | Duelo — {"winner": "home", "results": {"home": 82, "away": 42}, "players": {"home": "home-2", "away": "away-6"}, "actions": {"home": "ATK", "away": "DEF"}}
+56' | R07 | #059 | Finalização — {"side": "home", "player": "home-2", "keeper": "away-0", "attack": 82, "defense": 46, "saved": false}
+56' | R07 | #060 | Gol — home-2 (home)
+56' | R07 | #061 | Desgaste coletivo — {"side": "away", "players": ["away-6", "away-3", "away-5"]}
+56' | R07 | #062 | Desgaste coletivo — {"side": "home", "players": ["home-2", "home-6", "home-3"]}
+56' | R07 | #063 | Reorganização da mão — {"side": "away", "reason": "reorganize_goal"}
+56' | R07 | #064 | Reorganização da mão — {"side": "home", "reason": "reorganize_goal"}
+63' | R08 | #065 | Escolha dos jogadores — home: home-2 (Defesa) | away: away-6 (Ataque)
+64' | R08 | #066 | Duelo — {"winner": "away", "results": {"away": 48, "home": 38}, "players": {"away": "away-6", "home": "home-2"}, "actions": {"away": "ATK", "home": "DEF"}}
+65' | R08 | #067 | Finalização — {"side": "away", "player": "away-6", "keeper": "home-0", "attack": 48, "defense": 44, "saved": false}
+65' | R08 | #068 | Gol — away-6 (away)
+65' | R08 | #069 | Desgaste coletivo — {"side": "away", "players": ["away-6", "away-3", "away-5"]}
+65' | R08 | #070 | Desgaste coletivo — {"side": "home", "players": ["home-2", "home-6", "home-3"]}
+65' | R08 | #071 | Reorganização da mão — {"side": "away", "reason": "reorganize_goal"}
+65' | R08 | #072 | Reorganização da mão — {"side": "home", "reason": "reorganize_goal"}
+72' | R09 | #073 | Escolha dos jogadores — home: home-2 (Ataque) | away: away-6 (Defesa)
+73' | R09 | #074 | Teste de Risco — {"player": "away-6", "die": 2, "risk_before": 1, "injury_added": 0}
+73' | R09 | #075 | Teste de Risco — {"player": "home-2", "die": 4, "risk_before": 1, "injury_added": 0}
+73' | R09 | #076 | Duelo — {"winner": "home", "results": {"home": 74, "away": 34}, "players": {"home": "home-2", "away": "away-6"}, "actions": {"home": "ATK", "away": "DEF"}}
+74' | R09 | #077 | Finalização — {"side": "home", "player": "home-2", "keeper": "away-0", "attack": 74, "defense": 44, "saved": false}
+74' | R09 | #078 | Gol — home-2 (home)
+74' | R09 | #079 | Desgaste coletivo — {"side": "away", "players": ["away-6", "away-3", "away-5"]}
+74' | R09 | #080 | Desgaste coletivo — {"side": "home", "players": ["home-2", "home-6", "home-3"]}
+74' | R09 | #081 | Reorganização da mão — {"side": "away", "reason": "reorganize_goal"}
+74' | R09 | #082 | Reorganização da mão — {"side": "home", "reason": "reorganize_goal"}
+81' | R10 | #083 | Escolha dos jogadores — home: home-2 (Defesa) | away: away-6 (Ataque)
+82' | R10 | #084 | Teste de Risco — {"player": "away-6", "die": 3, "risk_before": 3, "injury_added": 1}
+82' | R10 | #085 | Teste de Risco — {"player": "home-2", "die": 5, "risk_before": 3, "injury_added": 0}
+82' | R10 | #086 | Duelo — {"winner": "away", "results": {"away": 42, "home": 32}, "players": {"away": "away-6", "home": "home-2"}, "actions": {"away": "ATK", "home": "DEF"}}
+83' | R10 | #087 | Finalização — {"side": "away", "player": "away-6", "keeper": "home-0", "attack": 42, "defense": 42, "saved": true}
+83' | R10 | #088 | Desgaste coletivo — {"side": "away", "players": ["away-6", "away-3", "away-5"]}
+83' | R10 | #089 | Desgaste coletivo — {"side": "home", "players": ["home-2", "home-6", "home-3"]}
+83' | R10 | #090 | Fim da partida — {"score": {"home": 5, "away": 4}, "official_score": {"home": 5, "away": 4}}

@@ -1,2 +1,282 @@
-# tikitaktikscg
-Developing the Tiki-Taktiks Card Game
+# Tiki-Taktiks Card Game — Interface v0.5 / API local v0.5.1
+
+**Protótipo de PLAYTEST.** Motor de edição e motor de partidas independentes, coordenados pela API global. Não altera os documentos do projeto nem importa automaticamente regras da gestão de 1872 ou do Futebol XL posicional.
+
+## Instalação (Python 3.10+)
+
+Extraia o ZIP e abra o terminal dentro da pasta `tiki_taktiks_api`.
+
+```bash
+python -m venv .venv
+```
+
+Ative o ambiente: Windows PowerShell: `.\.venv\Scripts\Activate.ps1`; Linux/macOS: `source .venv/bin/activate`. Em seguida:
+
+```bash
+python -m pip install -r requirements.txt
+python main.py
+```
+
+Abra http://127.0.0.1:8000/docs (Swagger: escolha o endpoint, clique em **Try it out**, informe o JSON e execute). O servidor escuta apenas no próprio computador. Para usar outro banco, configure a variável de ambiente `TIKI_DB` antes de iniciar. O SQLite padrão fica em `data/tiki.sqlite3` e é criado automaticamente. Faça backup com o servidor parado. Não há necessidade de instalar um servidor de banco de dados.
+
+## Arquitetura
+
+- `tiki/editor.py`: cadastro e alteração de equipes, atletas, árbitros, escalações padrão e registro de transferências administrativas.
+- `tiki/match_engine.py`: máquina de estados da partida, sem acesso direto ao banco ou à API de edição.
+- `tiki/api.py`: fachada HTTP, validação, preparação, controle de versões e transações; comunica os dois motores.
+- `tiki/report.py`: exportação dos eventos da partida em TXT e JSON.
+- `tiki/store.py`: persistência SQLite; `teams`, `players`, `referees`, `transfers`, `matches`. O estado completo das partidas é armazenado em JSON; IDs de equipes/jogadores são estáveis.
+- `tests/test_api.py`: testes integrados executáveis por `python -m unittest discover -s tests -v`.
+
+O banco nasce vazio. Não foram inventados atributos de cartas nem resultados oficiais do cenário.
+
+## Cadastro
+
+### Equipes
+
+`POST /teams`: `{"name":"Equipe A","country":"Englaland"}`. Guarde o `id` retornado. `GET /teams`, `GET /teams/{tid}` e `PATCH /teams/{tid}` consultam/alteram o cadastro. O elenco é obtido no detalhe da equipe.
+
+### Atletas
+
+`POST /players` (exemplo fictício):
+
+```json
+{
+  "name": "Atleta de teste",
+  "position": "ATA",
+  "team_id": "ID_DA_EQUIPE",
+  "atk": 86,
+  "ctrl": 78,
+  "defense": 49,
+  "ovr": 213,
+  "nationality": "Inglaterra",
+  "printed_club": "Clube impresso",
+  "printed_country": "Inglaterra",
+  "card_ref": "colecao-numero",
+  "grid_rows": 4,
+  "grid_cols": 6,
+  "penalty_shot": [[2, 5], [4, 6]],
+  "condition": {"energy": 0, "injury": 0, "risk": 0}
+}
+```
+
+Posições: `GOL`, `DEF`, `MEI`, `ATA`. O campo `penalty_shot` contém **todas as células de acerto da carta do batedor**; o campo `penalty_cover` contém todas as células defendidas pelo goleiro. Exemplo de goleiro: `"penalty_cover": [[1,1],[1,2]]`. Coordenadas são `[linha,coluna]`, começando em 1, no padrão 4×6, com formatos legados 4×8 e 6×8. O formato de coordenada única `"penalty_shot": [2,5]` continua aceito, inclusive em bancos e partidas da v0.1. Não são aceitas células repetidas no mapa de chute nem lista de chutes vazia. `null` significa desconhecido; uma cobertura vazia explícita é diferente de uma cobertura desconhecida.
+
+**Decisão expressa do usuário nesta revisão (Card Game, REGRA EM TESTE):** escolher o cobrador da mão, não o local da cobrança. A API sorteia uniformemente uma das células indicadas no mapa do cobrador (se houver somente uma, utiliza-a diretamente). O goleiro cobre simultaneamente todas as células de seu mapa. Se a célula sorteada estiver coberta, defesa; caso contrário, gol. Não há d20, comparação de atributos, Energia ou teste de Risco pela cobrança. Para grids antigos, o sorteio ocorre no mapa original e depois a célula é convertida para o grid 4×6 (partidas novas); as coberturas convertidas são reunidas. Esta ordem é uma escolha técnica: preserva a equiprobabilidade das células impressas, mesmo se duas convergirem na conversão. A interpretação da conversão anterior permanece em teste. Um grid ausente bloqueia a cobrança. A decisão complementa o manual experimental e não modifica o Futebol XL posicional. A condição física é opcional no cadastro, mas obrigatória antes de jogar. Energia e lesão são inteiros não negativos; risco 0 abaixo de 8 energias, de 1 a 8 a partir de 8.
+
+`GET /players?team_id=...`, `GET /players?free=true`, `GET /players/{pid}`, `PATCH /players/{pid}`. Para mudar de equipe, não use PATCH: utilize `POST /players/{pid}/transfer` com `{"to_team_id":"ID_DESTINO","reason":"Transferência aprovada"}`. `to_team_id: null` libera o atleta. O histórico está em `GET /transfers`. Transferência de titular invalida a escalação padrão de origem; transferência de reserva remove-o da lista. A operação é administrativa: não autoriza nem calcula contratos, compensações, filtros geográficos, solidariedade ou orçamento.
+
+### Árbitros
+
+`POST /referees`:
+
+```json
+{"name":"Árbitro de teste","red":1,"yellow":3,"foul":5}
+```
+
+Os limites são cumulativos, de 0 a 12, com vermelho ≤ amarelo ≤ falta. Exemplo: 1 = vermelho, 2–3 = amarelo, 4–5 = advertência, 6–12 = jogo brusco legal. `GET /referees`, `GET /referees/{rid}`, `PATCH /referees/{rid}`. A partida recebe uma cópia dos parâmetros do árbitro ao ser criada; edições posteriores no cadastro não afetam a partida nem seu histórico. Os valores acima são apenas exemplo, não árbitro oficial.
+
+### Escalação padrão
+
+`PUT /teams/{tid}/default-lineup`:
+
+```json
+{"goalkeeper":"G1","outfield":["P1","P2","P3","P4","P5","P6","P7","P8","P9","P10"],"reserves":["R1","R2"]}
+```
+
+Substitua pelos IDs reais. Um goleiro, 6–10 jogadores de linha e até cinco reservas (limite técnico do protótipo). Todos devem pertencer ao elenco e não podem se repetir. O goleiro pode ser improvisado e goleiros de ofício podem jogar na linha. A posição impressa não muda. Não há formação posicional do Futebol XL.
+
+## Partida passo a passo
+
+### 1. Criar rascunho
+
+`POST /matches`:
+
+```json
+{
+  "home":"ID_MANDANTE", "away":"ID_VISITANTE",
+  "referee_id":"ID_ARBITRO",
+  "first_possession":"home", "second_half_possession":"away",
+  "minutes":[0,9,18,27,36,45,54,63,72,81],
+  "reserve_limit":5, "sub_limit":5,
+  "competition":"Amistoso de teste"
+}
+```
+
+**Os minutos são apenas exemplo técnico, não tabela oficial.** Informe a tabela correta da sua revisão. Há dez rodadas e dois tempos de cinco; o método de posse em cada tempo deve ser informado. A primeira base é 0. O intervalo mínimo de 5 minutos entre bases é uma validação técnica para comportar jogo brusco, infração, segundo amarelo, vermelho e cobrança. Se a cobrança coincidir com a base seguinte, a sequência de registro (`seq`) mantém a ordem dos eventos. Cada resposta inclui `id` e `version`; use sempre a versão mais recente.
+
+### 2. Preparar as equipes
+
+`PUT /matches/{mid}/prepare/home?version=0` (ou `away`):
+
+```json
+{"lineup":{"goalkeeper":"G1","outfield":["P1","P2","P3","P4","P5","P6"],"reserves":[]},"conditions":{"P1":{"energy":2,"injury":1,"risk":0}}}
+```
+
+Pode omitir `lineup` para manter a escalação copiada do cadastro. Condições não informadas utilizam a última condição registrada do atleta; se desconhecida, o início é bloqueado. Cada PUT substitui as condições personalizadas daquele lado. O mesmo jogador não pode atuar por dois clubes. Uma partida ativa bloqueia alterações e transferências envolvendo as equipes participantes.
+
+### 3. Iniciar
+
+`POST /matches/{mid}/start` com `{"version":2}` (use a versão real). A API embaralha **separadamente** os titulares de linha de cada equipe com `SystemRandom`, coloca o goleiro fora do deck e distribui três cartas. Reservas ficam fora do deck. A ordem original fica guardada para auditoria após o encerramento. Consultar ou reiniciar o servidor não reembaralha.
+
+### 4. Jogar
+
+`GET /matches/{mid}?side=home` ou `?side=away` mostra a mão do lado consultado, fase (`phase`), vez (`turn`), posse, placar, condições e eventos. Sem `side`, nenhuma mão é exibida. A ordem do deck não aparece na visão pública. O ambiente é local e de confiança: **não existe autenticação ou autorização por jogador**; um operador pode consultar ambos os lados. As escolhas são registradas visitante primeiro e reveladas juntas quando o mandante escolhe.
+
+Toda decisão usa `POST /matches/{mid}/commands`, por exemplo:
+
+```json
+{"version":3,"side":"away","action":"choose","data":{"player":"ID_CARTA_DA_MAO","action":"DEF"}}
+```
+
+| Fase | Comando | `data` |
+|---|---|---|
+| `choose` | `choose` | `{"player":"ID","action":"ATK"}`; use ATK/CTRL com posse, DEF/CTRL sem posse |
+| `rough` | `rough` | `{"use":true}` ou false, após conhecer o resultado inicial |
+| `shoot` | `shoot` | `{"use":true}` ou false |
+| `renew` | `renew` | `{"discard":"ID"}` se houver deck; `{}` se vazio |
+| `replace_expulsion` | `replace_expulsion` | `{"player":"ID_DESCARTE"}` |
+| `reorganize_penalty`, `reorganize_goal`, `reorganize_half` | `reorganize` | `{"hand":["ID1","ID2","ID3"]}`; repetir a mão se não quiser alterar |
+| `penalty` | `penalty` | `{"player":"ID_COBRADOR_DA_MAO"}` |
+| `choose`, antes de qualquer escolha | `substitute` | `{"out":"ID_SAIDA","in":"ID_RESERVA"}` |
+
+A API decide os resultados e rola d12/d8 quando necessário. Duelo normal não usa dado. O jogo segue em fases; ações fora da fase, versões antigas e escolhas fora da mão são rejeitadas. Nas rodadas 1–7, a mão é renovada ou sofre desgaste coletivo quando não há deck; da 8 à 10, desgaste coletivo automático. O intervalo inicia a reorganização da mão. Após gol, a reorganização ocorre depois da renovação; antes do pênalti, ocorre antes da cobrança. Pênalti sorteia uma célula do mapa do batedor e compara com a cobertura integral do goleiro; não gera desgaste. Ao final, as condições dos relacionados são gravadas no cadastro, uma única vez. O placar de mesa e o placar oficial são distintos em WO.
+
+`GET /matches` lista os jogos; `GET /matches/{mid}/audit` retorna o registro integral somente após finalizar ou cancelar. `POST /matches/{mid}/cancel` com `{"version":N,"reason":"motivo"}` cancela e libera as equipes sem gravar a condição final dos jogadores. Não existe desfazer parcial nesta versão.
+
+## Exportar a súmula de eventos (v0.3)
+
+- `GET /matches/{mid}/export?format=txt`: arquivo UTF-8 legível com equipes, árbitro, competição, placares de mesa e oficial e eventos em ordem de registro, com minuto, rodada, sequência e nomes dos envolvidos.
+- `GET /matches/{mid}/export?format=json`: arquivo estruturado com os mesmos metadados, identificação dos atletas e eventos completos sem substituir IDs. Inclui `complete`, `status` e `version`. Eventos de pênalti novos incluem `shot_candidates`, `selected_cell` (coordenada impressa), `shot_grid_rows`, `shot_grid_cols`, `cell` (coordenada normalizada), `keeper_coverage`, `keeper_grid_rows`, `keeper_grid_cols`, `normalized_grid_rows`, `normalized_grid_cols` e `saved`.
+
+Ambos retornam `Content-Disposition: attachment`; abra diretamente no navegador, use Swagger ou salve via terminal. Exemplo (troque `ID_PARTIDA` pelo ID real):
+
+```bash
+curl -o sumula.txt "http://127.0.0.1:8000/matches/ID_PARTIDA/export?format=txt"
+curl -o sumula.json "http://127.0.0.1:8000/matches/ID_PARTIDA/export?format=json"
+```
+
+A exportação não avança o jogo, não repete sorteios e não altera o banco. Pode ser realizada durante a partida (registro parcial), após finalização ou cancelamento. Não contém a ordem secreta do deck nem escolhas ainda não reveladas. A apresentação das cartas e o embaralhamento pré-jogo não aparecem na súmula. A escolha dos jogadores e das ações em cada rodada aparece como `player_choices`, somente após os dois lados confirmarem. Os demais eventos técnicos durante a partida continuam disponíveis. Não é gerada automaticamente em disco; cada chamada retorna o arquivo. Exemplos fictícios em `examples/`.
+
+### Cronologia esportiva (v0.3)
+
+A instrução posterior do usuário substitui a marcação do pênalti no minuto-base: agora o minuto-base é reservado à escolha dos jogadores e ações. Exemplo de lance com segundo amarelo, considerando base 0:
+
+| Minuto | Evento |
+|---:|---|
+| 0 | Escolha dos jogadores (`player_choices`) |
+| 1 | Jogo brusco |
+| 2 | Infração / pênalti marcado |
+| 3 | Segundo amarelo |
+| 4 | Vermelho |
+| 5 | Cobrança do pênalti e eventual gol |
+
+Se houver somente uma sanção, a cobrança ocorre no minuto 4; se houver WO, não há cobrança. Advertência verbal continua registrada como evento disciplinar. Para lances normais, a interpretação operacional é duelo no minuto seguinte às escolhas (ou ao jogo brusco legal), finalização no seguinte e gol no minuto da finalização. Testes de Risco e manutenção de mão não consomem minutos adicionais. O início do segundo tempo recebe o sexto minuto-base e precede as escolhas daquela rodada. Não é uma tabela oficial de minutos-base; os demais valores continuam configuráveis.
+
+## Atualização da v0.1 ou v0.2
+
+Faça backup de `data/tiki.sqlite3` com o servidor parado. Substitua os arquivos do programa, mantendo o banco existente. Não é necessária migração de tabelas: as coordenadas individuais continuam compatíveis. Partidas históricas não são reprocessadas; eventos antigos não ganham células sorteadas retroativamente. Partidas antigas (inclusive rascunhos e partidas em andamento) mantêm os minutos e a cronologia da versão anterior; na exportação, o antigo evento `duel_reveal` é apresentado como `player_choices`, sem alterar os dados originais. Para utilizar a nova cronologia, crie uma nova partida. O campo `timeline_version` distingue as duas cronologias (1=anterior, 2=nova). As novas partidas preservam o nome das equipes ao serem criadas; para partidas antigas sem esse snapshot, o relatório usa o nome atual do cadastro. O árbitro e os jogadores mantêm os snapshots existentes.
+
+## Regras e limites conhecidos
+
+Base: manual experimental Card Game v0.2 (06/12/2026), decisões posteriores recuperadas no histórico de desenvolvimento sobre dez rodadas, jogo brusco, contra-ataque, desgaste coletivo e minutos de eventos. O PDF mais recente com a tabela completa não estava disponível para conferência. Esta implementação é uma base de teste, não uma nova consolidação.
+
+- Jogo brusco pela equipe inicialmente perdedora, independentemente da posse; empate não abre jogo brusco. Bônus do d12 vale só no duelo; finalização usa resultado original. Contra-ataque interpretado operacionalmente como vitória de CTRL sem posse contra ATK; confirmar com a revisão final.
+- Ordem física provisória: calcular atributos antes do desgaste; testar Risco já ativo antes da energia normal, mas energia adicional do jogo brusco pode ativar o teste no mesmo lance. Resistência adiciona lesão sem recalcular resultados anteriores.
+- Advertência verbal registrada como sanção no minuto seguinte. WO preserva placar se a diferença contra o infrator já for de pelo menos três gols (desempate de gravidade pendente).
+- Pênalti sem grid conhecido do goleiro ou cobrador bloqueia a cobrança; não há cobertura fictícia. Goleiro improvisado tem -10 DEF na finalização normal. Expulsão de goleiro não é gerada pelas ações atualmente implementadas, que envolvem apenas jogadores de linha.
+- Sem forma na fórmula, sem estatísticas sazonais automáticas de Forma/Uso, sem suspensões futuras automáticas. Cartões da partida e eventos ficam registrados para integração posterior.
+- Limites de reservas/substituições informados por jogo, com teto técnico de 5. Sem motor de economia, inscrições, calendário, contratos ou competições; sem IA adversária, interface visual de campo ou multiplayer autenticado. Sem importação automática de elencos antigos.
+- Uma partida só pode ser iniciada se as duas escalações e condições forem válidas. O cadastro não pode ser alterado durante uma partida ativa das equipes. Nenhuma alteração modifica jogos encerrados.
+
+## Testes
+
+Execute `python -m unittest discover -s tests -v`. Os testes usam banco temporário, dados fictícios e cobrem partida completa, persistência, escalação temporária, ocultação de deck/mão, versões concorrentes, transferências, pênalti, expulsão/WO e cadastro de árbitros com snapshot dos limites. Também verificam a escolha no minuto-base, a cronologia do segundo amarelo, a ocultação de escolhas pendentes, a compatibilidade da súmula antiga, sorteio de múltiplos alvos, gol e defesa, conversão de grid, rejeição de células inválidas, exportação TXT/JSON e preservação de nomes históricos. Não constituem homologação integral do regulamento.
+
+## Interface web local — edição 0.2 (motor API 0.4.0)
+
+A versão com interface inclui todo o backend v0.4 e os arquivos estáticos `web/index.html`, `web/style.css` e `web/app.js`. Nenhuma dependência de frontend, CDN ou servidor Node é necessária. O navegador usa somente os endpoints da API global. O esquema SQLite permanece compatível. A vista pública inclui o indicador booleano `substitutions_open`, para mostrar o botão de troca quando o motor permite substituições.
+
+### Instalação e abertura
+
+1. Extraia o ZIP em uma pasta. Se estiver atualizando, **faça backup do banco anterior** e copie `data/tiki.sqlite3` para a nova pasta, ou aponte a variável `TIKI_DB` para o banco que já utiliza. Não copie bases de teste.
+2. No terminal, dentro da pasta `tiki_taktiks_api`, execute `python -m pip install -r requirements.txt`.
+3. Execute `python main.py` (Windows: também pode usar `iniciar.bat`; Linux: `./iniciar.sh`, após instalar as dependências). Deixe o terminal aberto.
+4. No navegador acesse `http://127.0.0.1:8000/`. O Swagger continua em `/docs`, a interface também em `/ui` e os metadados da API antes servidos em `/` passam a `/api-info`.
+
+### Uso
+
+- Equipes: cadastrar, editar, abrir elenco e definir a escalação padrão.
+- Jogadores: filtrar por nome/equipe, cadastrar atributos e condições; mapas de pênalti editáveis clicando nas células (4 ou 6 linhas), inclusive cobertura vazia conhecida. Campos desconhecidos não são convertidos automaticamente em zero. Transferir pelo botão próprio, com histórico.
+- Árbitros: registrar e editar os limites cumulativos.
+- Nova partida: definir equipes, árbitro, competição, posse dos dois tempos, limites e minutos-base. A sugestão de minutos 0,9,18,27,36,45,54,63,72,81 e os limites iniciais 5 são preenchimentos editáveis, não nova regra aprovada.
+- Preparação: editar as escalações temporárias e condições de cada relacionado. Confirmar o início; a API embaralha os decks.
+- Mesa: conferir placar, rodada, posse e zonas. Passar o controle ao jogador indicado, revelar sua mão, selecionar a carta e ação, confirmar. Cada fase mostra os controles correspondentes: jogo brusco, chute, renovação, reorganização, pênalti, recomposição ou substituição. O adversário não recebe a mão na consulta normal de turno. A interface permite acesso ao mandante antes de ambas as escolhas para substituições. A proteção é apenas de passagem de controle, não autenticação: não usar com adversários não confiáveis ou expor o servidor à rede.
+- Histórico: reabrir partidas interrompidas, ver resultados e exportar TXT/JSON. O painel de eventos mostra os últimos primeiro; a exportação segue a ordem de registro.
+
+### Escopo e validação
+
+A interface é para dois participantes locais no mesmo dispositivo, sem IA, autenticação, jogo online ou gestão financeira completa. Cartas são representações textuais dos dados cadastrados, sem imagens Adrenalyn. Não se incluem elencos de demonstração na base de produção. As pendências anteriores do motor continuam vigentes, exceto a correção do tamanho do grid. A interface não permite editar lances já resolvidos; o histórico permanece auditável. Validação histórica da interface 0.1: 11 testes originais do backend e fluxo de navegador Chromium com ponte de testes HTTP para a API real (cadastro de equipe/árbitro, preparação, 10 rodadas, 74 ações, resultado e endpoint TXT). A navegação HTTP direta do Chromium estava bloqueada pela política do ambiente de testes; os endpoints foram exercitados via ponte e o servidor HTTP foi verificado separadamente. Não é um teste de instalação no computador do usuário.
+
+
+## Atualização v0.4 — grid 4×6 e exportação administrativa
+
+**REGRA EM TESTE — correção expressa do usuário:** o padrão atual é 4 linhas e 6 colunas (24 células), não 4×8. A alteração substitui apenas a dimensão de referência do pênalti na variante Card Game. O sorteio uniforme das células impressas do batedor, a defesa por cobertura e a cronologia permanecem inalterados. Afeta o editor de jogadores, a validação de dados, o motor de pênaltis e a identificação dos grids na súmula.
+
+- `grid_rows` e `grid_cols` identificam o tamanho do mapa de origem. Novos cadastros sem dimensão explícita são 4×6; `grid_rows:6` sem colunas indica 6×8. Formatos aceitos: 4×6, 4×8 legado, 6×8 antigo. Cadastros persistidos anteriormente, sem `grid_cols`, são interpretados como oito colunas. Editar um nome ou atributos não altera mapas antigos. Ao trocar o formato no editor, é necessário confirmar a limpeza dos mapas no formulário e remarcar as células da carta física antes de salvar. Nenhuma conversão destrutiva em massa é feita.
+- **Interpretação provisória para compatibilidade (não aprovada):** em partidas novas, cartas antigas de oito colunas são normalizadas para seis, de forma simétrica: 1→1, 2–3→2, 4→3, 5→4, 6–7→5, 8→6. A regra anterior das linhas permanece: 1–2→1, 3→2, 4→3, 5–6→4. O sorteio ocorre antes da conversão e a cobertura do goleiro é a união das células convertidas. A correspondência entre coleções exige validação do usuário; para cartas 4×6 não há conversão. Dados históricos e partidas já iniciadas antes desta versão conservam a referência 4×8. Rascunhos ainda não iniciados usarão 4×6 ao começar; a cronologia que já possuíam é preservada.
+
+### Exportar dados pelo menu da interface
+
+Na barra lateral, abra **Exportar dados**. É possível obter:
+
+- **SQLite:** `GET /data/export?format=sqlite` — cópia integral consistente do banco, incluindo estados das partidas, IDs, escalações, árbitros, condições, transferências e histórico. Usa a operação de backup do SQLite, não a cópia de um arquivo aberto. Não precisa parar o servidor para exportar. Para restaurar, utilize o importador da v0.5 descrito abaixo.
+- **JSON completo:** `GET /data/export?format=json` — arquivo estruturado, com versão, data UTC e grupos `teams`, `players`, `referees`, `transfers`, `matches`. A leitura é feita em uma transação consistente. JSON também pode ser restaurado pelo importador da v0.5.
+- **JSON por categoria:** `GET /data/export?format=json&scope=players` (também `teams`, `referees`, `transfers`, `matches`). IDs são mantidos para cruzar os dados. Cada arquivo é uma fotografia independente no instante da exportação.
+- **Súmulas TXT e JSON** continuam disponíveis no histórico, separadas dos backups administrativos.
+
+**Privacidade de jogo:** exportações completas e de partidas são administrativas e incluem mãos, decks e escolhas ocultas. Não as compartilhe com o adversário enquanto joga. A API local continua sem autenticação; não a exponha à rede pública. Nenhum arquivo é enviado a um serviço externo.
+
+**Validação v0.4:** 15 testes automatizados de backend, incluindo novos e antigos grids, defesa entre coleções, conversão, exportação por categoria, integridade do SQLite e restauração de partida em andamento. Exemplos anteriores de súmulas podem manter o formato histórico. Não há mudança econômica, contratual ou nos demais mecanismos do motor.
+
+Teste de interface v0.2: Chromium com ponte para TestClient (HTTP direto bloqueado neste ambiente), verificando 24 células no padrão, troca para 48 células no formato antigo, retorno a 24, persistência da coordenada 4:6 e links das cinco categorias de exportação. Os downloads e a restauração foram verificados no backend. Não é uma instalação testada no computador do usuário.
+
+## Interface v0.3 / API v0.4.1 — OVR acima de 300
+
+Decisão expressa do usuário: o OVR pode superar 300, embora raramente. A validação do cadastro e da edição aceita qualquer inteiro não negativo ou `null` (desconhecido); o formulário web não tem teto de 300. Não se calcula nem se limita o OVR pela soma dos atributos. Os registros, snapshots e exportações preservam o valor informado. Nenhuma migração SQLite é necessária.
+
+A decisão substitui o limite 0–300 da gestão experimental 1872.2; quando esse motor for integrado, salários, compensações, M16 e solidariedade deverão utilizar o OVR integral, sem teto artificial. Esta versão não implementa nem altera as fórmulas de gestão ou as regras de partida. Os documentos consolidados externos não foram editados.
+
+## Interface v0.4 / API v0.5.0 — Importação de dados
+
+Acesse **Importar / exportar** no menu lateral. Selecione um arquivo administrativo JSON (completo ou por categoria) ou um backup SQLite produzido pelo Card Game (até 100 MiB). Escolha o modo e clique em **Validar arquivo e revisar**. A prévia é transacional e não altera o banco.
+
+- **Restaurar campanha completa:** exige arquivo completo e confirmação explícita; substitui todos os registros do banco, inclusive partidas em andamento. Preserva IDs, versões, baralho, mão, escolhas pendentes, atributos e histórico.
+- **Adicionar registros:** aceita arquivo completo ou parcial, insere IDs novos e ignora IDs com dados idênticos. Divergências no mesmo ID ou referências ausentes cancelam toda a operação; não sobrescreve nem remapeia IDs. Uma exportação de categoria pode depender de outras categorias já presentes (por exemplo, jogadores precisam de seus clubes; equipes com escalação precisam dos jogadores). Para migrar para um banco vazio, prefira a exportação completa.
+- Antes de cada importação que altera o banco, salva uma cópia do estado anterior em `data/backups/` (ou na pasta `backups` junto ao banco configurado em `TIKI_DB`). O botão exibido após a operação permite baixar essa cópia; ela pode ser restaurada pelo mesmo importador.
+- São validados o esquema, os cadastros, as referências, as zonas e os dados básicos das partidas. Não executa SQL arbitrário do arquivo enviado. Não é um conversor de bancos de outros jogos, planilhas ou súmulas. Importação de arquivos administrativos confiáveis; não exponha o servidor à internet. Feche outras abas de jogo durante a restauração para evitar comandos de uma sessão desatualizada.
+- Não reprocessa partidas, sorteios, transferências ou efeitos físicos. Não modifica regras esportivas. Mapas legados sem `grid_cols` são interpretados como 8 colunas, como nas versões anteriores.
+
+### API
+
+`POST /data/import?mode=replace&preview=true` recebe o arquivo como corpo bruto (`application/octet-stream`). Use `mode=merge` para adicionar sem substituir. `preview=true` é o padrão. A efetivação exige `preview=false`; para substituição, também `confirm=true`. O arquivo é validado novamente ao confirmar. O resultado contém contagens e, quando houve alteração, o nome do backup automático.
+
+```bash
+curl -X POST 'http://127.0.0.1:8000/data/import?mode=replace&preview=true' -H 'Content-Type: application/octet-stream' --data-binary @campanha.json
+curl -X POST 'http://127.0.0.1:8000/data/import?mode=replace&preview=false&confirm=true' -H 'Content-Type: application/octet-stream' --data-binary @campanha.json
+```
+
+`GET /data/backups/{name}` baixa a cópia automática indicada no resultado da importação. A exportação existente permanece inalterada (versão administrativa do esquema 1).
+
+**Testes:** `python -m unittest discover -s tests -v` — 20 testes aprovados, incluindo restauração JSON/SQLite, retomada de partida, backup automático, importação parcial idempotente, conflitos e rollback, referências inválidas, histórico de transferência e súmula.
+
+**Interface:** fluxo de seleção do arquivo, prévia, confirmação e restauração verificado no Chromium com ponte para a API real (acesso HTTP direto bloqueado no ambiente de testes).
+
+
+## Interface v0.5 / API v0.5.1 — Goleiro de ofício na linha
+
+**REGRA EM TESTE — alteração solicitada pelo usuário.** A escalação padrão, a preparação específica de uma partida e a substituição aceitam goleiros de ofício como jogadores de linha. A posição impressa permanece GOL; não é necessário editar a carta.
+
+Interpretação operacional da penalidade de 10 pontos: na linha, um goleiro de ofício tem −10 em qualquer ação de DEF, CTRL ou ATK, além de −2×Energia e −5×Lesão. Uma finalização normal usa o resultado original do duelo, já reduzido: não se aplica −10 novamente. No gol, um goleiro de ofício não recebe redutor posicional; o jogador de linha improvisado no gol continua com −10 DEF nas finalizações normais. Não se modifica OVR, atributos impressos, desgaste ou mapas de pênaltis. Um goleiro na linha pode cobrar pênalti se possuir mapa de cobrança conhecido, seguindo o sorteio normal.
+
+A interface indica a improvisação nas cartas e mostra os resultados ajustados. A súmula JSON registra `position_penalties` na escolha dos jogadores e nas finalizações novas; a súmula TXT identifica o redutor na escolha. Não há mudança de esquema SQLite; eventos antigos não são recalculados. Em partidas já iniciadas, a nova possibilidade vale para substituições e lances futuros.
