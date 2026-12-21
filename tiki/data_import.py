@@ -1,0 +1,185 @@
+"""Restore administrative exports without executing SQL from uploaded databases."""
+import json, sqlite3
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from contextlib import closing
+from datetime import datetime, timezone
+from uuid import uuid4
+from . import editor, data_export
+from .store import transaction, load, dump, require, RuleError, all_data
+
+TABLES=('teams','players','referees','transfers','matches')
+MAX_BYTES=100*1024*1024
+SIDES={'home','away'}
+PHASES={'choose','rough','shoot','renew','reorganize_goal','reorganize_half','reorganize_penalty','penalty','replace_expulsion','finished','cancelled'}
+COLS={'teams':('id','data'),'players':('id','team_id','data'),'referees':('id','data'),'transfers':('id','player_id','from_team','to_team','data','created_at'),'matches':('id','home','away','status','version','data')}
+
+def obj(x):
+    require(isinstance(x,dict),'Esperado um objeto JSON.'); return x
+
+def ident(x):
+    require(isinstance(x,str) and bool(x.strip()),'Identificador inválido.'); return x
+
+def integer(x,minimum=0):
+    require(type(x) is int and x>=minimum,'Número inteiro inválido.'); return x
+
+def player(p):
+    p=obj(p).copy(); pid=ident(p.pop('id')); p.setdefault('grid_cols',8)
+    return {'id':pid,**editor.Player.model_validate(p).model_dump(mode='json')}
+
+def read_sqlite(raw):
+    with TemporaryDirectory() as tmp:
+        p=Path(tmp)/'upload.sqlite3'; p.write_bytes(raw)
+        with closing(sqlite3.connect(p.as_uri()+'?mode=ro',uri=True)) as db:
+            db.row_factory=sqlite3.Row
+            db.execute('PRAGMA trusted_schema=OFF'); db.execute('PRAGMA query_only=ON')
+            tables={r[0]:r[1] for r in db.execute("SELECT name,type FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%' AND type IN ('table','view')")}
+            require(tables=={t:'table' for t in TABLES},'Banco SQLite não corresponde ao esquema Tiki-Taktiks Card Game.')
+            require(db.execute('PRAGMA quick_check').fetchone()[0]=='ok','Backup SQLite corrompido.')
+            data={}
+            for t in TABLES:
+                require(set(r[1] for r in db.execute(f'PRAGMA table_info({t})'))==set(COLS[t]),f'Esquema incompatível: {t}.')
+                data[t]=[]
+                for row in db.execute(f'SELECT * FROM {t} ORDER BY '+('rowid' if t=='matches' else 'id')):
+                    d=obj(load(row['data'])).copy()
+                    if t=='transfers':
+                        require((d.get('player_id'),d.get('from_team_id'),d.get('to_team_id'))==(row['player_id'],row['from_team'],row['to_team']),'Transferência inconsistente no backup.')
+                        d.update(id=row['id'],created_at=row['created_at'])
+                    elif t=='matches':
+                        require((d.get('home'),d.get('away'),d.get('status'))==(row['home'],row['away'],row['status']),'Partida inconsistente no backup.')
+                        d.update(id=row['id'],version=row['version'])
+                    else:
+                        require(d.get('id')==row['id'],'ID inconsistente no backup.')
+                        if t=='players': require(d.get('team_id')==row['team_id'],'Vínculo inconsistente no backup.')
+                    data[t].append(d)
+            return 'all',data
+
+def parse(raw):
+    require(0<len(raw)<=MAX_BYTES,'Arquivo vazio ou maior que 100 MiB.',413 if len(raw)>MAX_BYTES else 422)
+    if raw.startswith(b'SQLite format 3\x00'): return read_sqlite(raw)
+    root=obj(json.loads(raw.decode('utf-8-sig')))
+    require(type(root.get('schema_version')) is int and root['schema_version']==1 and root.get('administrative') is True,'Use um JSON administrativo exportado em Dados (não uma súmula).')
+    scope=root.get('scope'); require(scope in ('all',*TABLES),'Escopo inválido.')
+    data=obj(root.get('data')); require(set(data)==(set(TABLES) if scope=='all' else {scope}),'Categorias ausentes ou inesperadas no arquivo.')
+    return scope,data
+
+def match_state(m):
+    home=ident(m['home']); away=ident(m['away']); require(home!=away,'Partida com equipes iguais.')
+    status=m['status']; require(status in ('draft','playing','finished','cancelled'),'Status de partida inválido.')
+    minutes=m['minutes']; require(isinstance(minutes,list) and len(minutes)==10 and all(type(x) is int and x>=0 for x in minutes) and all(b>a for a,b in zip(minutes,minutes[1:])),'Minutos-base inválidos.')
+    require(m['first_possession'] in SIDES and m['second_half_possession'] in SIDES,'Posse inicial inválida.')
+    for k in ('reserve_limit','sub_limit'): require(integer(m[k])<=5,'Limite inválido.')
+    ref=obj(m['referee']); editor.Referee.model_validate({k:v for k,v in ref.items() if k!='id'})
+    ident(m['referee_id'])
+    if 'sides' not in m:
+        require(status in ('draft','cancelled'),'Estado de partida incompleto.')
+        prep=obj(m['preparation']); require(set(prep)==SIDES,'Preparação incompleta.')
+        for side in SIDES:
+            q=obj(prep[side]); ls=q['lineup'];
+            if ls is not None: editor.Lineup.model_validate(ls)
+            for c in obj(q['conditions']).values(): editor.Condition.model_validate(c)
+        return
+    require(status!='draft' and m['phase'] in PHASES and integer(m['round'],1)<=10,'Fase ou rodada inválida.')
+    require(m['possession'] in SIDES and (m['turn'] in SIDES if status=='playing' else m['turn'] is None),'Controle de partida inválido.')
+    require((status=='playing' and m['phase'] not in ('finished','cancelled')) or (status!='playing' and m['phase']==status),'Fase incompatível com status.')
+    for k in ('score','official_score'):
+        if k=='official_score' and m[k] is None: continue
+        require(set(obj(m[k]))==SIDES,'Placar inválido.'); [integer(v) for v in m[k].values()]
+    ps=obj(m['players']); initial=obj(m['initial_players']); require(set(ps)==set(initial),'Atletas iniciais inconsistentes.')
+    for pid,p in ps.items():
+        require(pid==player(p)['id']==player(initial[pid])['id'] and p['condition'] is not None and initial[pid]['condition'] is not None,'Atleta de partida inválido.')
+    zones=obj(m['sides']); require(set(zones)==SIDES and set(obj(m['lineups']))==SIDES,'Zonas de jogo incompletas.')
+    used=[]
+    for side,z in zones.items():
+        ls=editor.Lineup.model_validate(m['lineups'][side]); ids=[ls.goalkeeper,*ls.outfield,*ls.reserves]
+        current=[ident(z['goalkeeper'])]
+        for k in ('hand','deck','discard','reserves','removed','initial_deck'):
+            require(isinstance(z[k],list),f'Zona inválida: {k}.'); [ident(i) for i in z[k]]
+            if k!='initial_deck': current.extend(z[k])
+        require(len(current)==len(set(current)) and set(current)==set(ids) and set(z['initial_deck'])==set(ls.outfield) and len(z['initial_deck'])==len(ls.outfield),'Cartas ausentes ou repetidas no estado de jogo.')
+        require(integer(z['substitutions'])<=m['sub_limit'],'Substituições inválidas.'); used.extend(current)
+    require(len(used)==len(set(used)) and set(used)==set(ps),'Elencos da partida inconsistentes.')
+    for side,c in obj(m['choices']).items():
+        require(side in SIDES and c['player'] in ps and c['action'] in ('ATK','DEF','CTRL'),'Escolha de carta inválida.')
+    for pid,c in obj(m['cards']).items():
+        require(pid in ps and type(c['red']) is bool,'Cartão inválido.'); integer(c['yellow'])
+    require(type(m['goal']) is bool and (m['pending'] is None or isinstance(m['pending'],dict)),'Lance pendente inválido.')
+    require(isinstance(m['events'],list),'Eventos inválidos.')
+    for i,e in enumerate(m['events'],1):
+        require(obj(e)['seq']==i and 1<=integer(e['round'],1)<=10 and isinstance(e['type'],str),'Sequência de eventos inválida.'); integer(e['minute'])
+
+def normalize(table,record):
+    d=obj(record).copy(); key=d.pop('id')
+    if table=='transfers':
+        integer(key,1); stamp=d.pop('created_at'); require(isinstance(stamp,str) and bool(stamp),'Data de transferência inválida.')
+        editor.Transfer.model_validate({k:d[k] for k in ('to_team_id','reason','reference') if k in d})
+        ident(d['player_id']); require(d['from_team_id']!=d['to_team_id'],'Transferência com origem e destino iguais.')
+        require(type(d['default_lineup_invalidated']) is bool,'Histórico de transferência inválido.')
+        return (key,d['player_id'],d['from_team_id'],d['to_team_id'],dump(d),stamp)
+    ident(key)
+    if table=='matches':
+        version=integer(d.pop('version')); match_state(d)
+        return (key,d['home'],d['away'],d['status'],version,dump(d))
+    if table=='players':
+        p=player({'id':key,**d}); return (key,p['team_id'],dump(p))
+    model=editor.Team if table=='teams' else editor.Referee
+    d={'id':key,**model.model_validate(d).model_dump(mode='json')}; return (key,dump(d))
+
+def check_references(db):
+    require(not db.execute('PRAGMA foreign_key_check').fetchone(),'Referências ausentes entre os registros importados.')
+    for t in all_data(db,'teams'):
+        if t['default_lineup'] is not None: editor.validate_lineup(db,t['id'],t['default_lineup'])
+    active=set(); players={p['id']:p for p in all_data(db,'players')}; refs={r['id'] for r in all_data(db,'referees')}
+    for m in all_data(db,'matches'):
+        require(m['referee_id'] in refs,'Árbitro da partida não cadastrado.')
+        require(set(m.get('players',{}))<=set(players),'Jogador da partida não cadastrado.')
+        if m['status']=='playing':
+            for side in SIDES:
+                tid=m[side]; require(tid not in active,'Equipe em mais de uma partida ativa.'); active.add(tid)
+                ls=m['lineups'][side]; require(all(players[p]['team_id']==tid for p in [ls['goalkeeper'],*ls['outfield'],*ls['reserves']]),'Vínculo de jogador em partida ativa inconsistente.')
+
+def restore(path,raw,mode,preview,confirm):
+    try:
+        scope,data=parse(raw)
+        require(mode!='replace' or scope=='all','Somente exportações completas podem substituir a campanha.')
+        require(preview or mode!='replace' or confirm,'Confirme a substituição integral da campanha.',409)
+        rows={}
+        for t,items in data.items():
+            require(isinstance(items,list),f'Categoria {t} inválida.')
+            rows[t]=[normalize(t,i) for i in items]
+            require(len({r[0] for r in rows[t]})==len(rows[t]),f'IDs repetidos em {t}.')
+        with transaction(path,True) as db:
+            old={t:db.execute(f'SELECT count(*) FROM {t}').fetchone()[0] for t in TABLES}
+            active=db.execute("SELECT count(*) FROM matches WHERE status='playing'").fetchone()[0]
+            db.execute('SAVEPOINT imported')
+            if mode=='replace':
+                for t in reversed(TABLES): db.execute(f'DELETE FROM {t}')
+            added={t:0 for t in rows}; skipped=added.copy()
+            for t in TABLES:
+                for r in rows.get(t,[]):
+                    existing=db.execute(f'SELECT * FROM {t} WHERE id=?',(r[0],)).fetchone()
+                    if existing:
+                        d=load(existing['data']); d['id']=existing['id']
+                        if t=='matches': d['version']=existing['version']
+                        if t=='transfers': d['created_at']=existing['created_at']
+                        require(normalize(t,d)==r or equivalent(normalize(t,d),r,t),f'Conflito em {t}: ID {r[0]}. Nenhum dado foi importado.',409)
+                        skipped[t]+=1; continue
+                    cols=','.join(COLS[t]); marks=','.join('?' for _ in r)
+                    db.execute(f'INSERT INTO {t}({cols}) VALUES({marks})',r); added[t]+=1
+            check_references(db)
+            result={'scope':scope,'mode':mode,'preview':preview,'current':old,'active_matches':active,'incoming':{t:len(v) for t,v in rows.items()},'inserted':added,'skipped':skipped}
+            if preview: db.execute('ROLLBACK TO imported')
+            elif any(added.values()) or mode=='replace':
+                # Separate read connection sees the committed state, before the transaction commits.
+                name='before-import-'+datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S')+'-'+uuid4().hex[:8]+'.sqlite3'
+                folder=Path(path).parent/'backups'; folder.mkdir(parents=True,exist_ok=True)
+                (folder/name).write_bytes(data_export.sqlite_backup(path)); result['backup']=name
+            db.execute('RELEASE imported')
+            return result
+    except RuleError: raise
+    except (ValueError,TypeError,KeyError,AttributeError,IndexError,OverflowError,sqlite3.Error,UnicodeError) as e:
+        raise RuleError('Arquivo inválido ou incompatível: '+str(e)[:450]) from e
+
+def equivalent(a,b,t):
+    i=COLS[t].index('data')
+    return a[:i]==b[:i] and a[i+1:]==b[i+1:] and load(a[i])==load(b[i])
