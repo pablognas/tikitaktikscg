@@ -41,9 +41,16 @@ class ApiTests(unittest.TestCase):
                 ids.append(self.call('POST','/players',body,201)['id'])
             self.ids[side]=ids
             self.call('PUT',f'/teams/{tid}/default-lineup',{'goalkeeper':ids[0],'outfield':ids[1:n+1],'reserves':[ids[-1]]})
-    def draft(self):
+    def draft(self,new_flow=False):
         ref=self.call('POST','/referees',{'name':'Teste','red':1,'yellow':3,'foul':5},201)
-        return self.call('POST','/matches',{'home':self.teams['home'],'away':self.teams['away'],'minutes':[0,9,18,27,36,45,54,63,72,81],'referee_id':ref['id'],'first_possession':'home','second_half_possession':'away','reserve_limit':5,'sub_limit':5},201)
+        m=self.call('POST','/matches',{'home':self.teams['home'],'away':self.teams['away'],'minutes':[0,9,18,27,36,45,54,63,72,81],'referee_id':ref['id'],'first_possession':'home','second_half_possession':'away','reserve_limit':5,'sub_limit':5},201)
+        # Existing regression tests exercise legacy saved games; new tests below use the default flow.
+        if not new_flow:
+            with transaction(Path(self.path),True) as db:
+                d=load(db.execute('SELECT data FROM matches WHERE id=?',(m['id'],)).fetchone()[0]); d['flow_version']=1
+                db.execute('UPDATE matches SET data=? WHERE id=?',(dump(d),m['id']))
+            m=self.state(m)
+        return m
     def start(self,m): return self.call('POST',f'/matches/{m["id"]}/start',{'version':m['version']})
     def state(self,m,side=None): return self.call('GET',f'/matches/{m["id"]}'+(f'?side={side}' if side else ''))
     def cmd(self,m,side,action,data=None,status=200): return self.call('POST',f'/matches/{m["id"]}/commands',{'version':m['version'],'side':side,'action':action,'data':data or {}},status)
@@ -52,11 +59,74 @@ class ApiTests(unittest.TestCase):
     def step(self,m):
         side=m['turn']; phase=m['phase']; v=self.state(m,side); z=v['sides'][side]
         if phase=='choose': return self.choose(m,side)
+        if phase=='choose_player': return self.cmd(m,side,'choose_player',{'player':z['hand'][0]})
+        if phase=='choose_action': return self.cmd(m,side,'choose_action',{'action':'ATK' if m['possession']==side else 'DEF'})
+        if phase=='discard': return self.cmd(m,side,'discard',{'discard':z['hand'][-1]})
+        if phase=='renew' and m.get('flow_version')==2: return self.cmd(m,side,'draw')
         if phase=='rough': return self.cmd(m,side,'rough',{'use':False})
         if phase=='shoot': return self.cmd(m,side,'shoot',{'use':True})
         if phase=='renew': return self.cmd(m,side,'renew',{'discard':z['hand'][0]} if z['deck_count'] else {})
         if phase.startswith('reorganize'): return self.cmd(m,side,'reorganize',{'hand':z['hand']})
         self.fail(f'unexpected {phase}')
+    def test_new_flow_order_visibility_and_keeper(self):
+        self.seed(); m=self.start(self.draft(new_flow=True)); self.assertEqual(m['phase'],'choose_player'); self.assertEqual(m['turn'],'away')
+        self.assertEqual(m['sides']['home']['keeper_defense'],{'printed':50,'adjusted':50,'position_penalty':0})
+        away=self.state(m,'away')['sides']['away']['hand'][0]; home=self.state(m,'home')['sides']['home']['hand'][0]
+        self.cmd(m,'home','choose_player',{'player':home},409)
+        self.cmd(m,'away','choose_action',{'action':'DEF'},409)
+        m=self.cmd(m,'away','choose_player',{'player':away}); self.assertEqual(m['turn'],'home')
+        self.assertEqual(self.state(m)['choices'],{'away':{'player':away}})
+        self.assertEqual(self.state(m,'home')['choices']['away'],{'player':away})
+        self.assertEqual(self.call('GET',f'/matches/{m["id"]}/export?format=json')['events'][-1]['type'],'active_player')
+        m=self.cmd(m,'home','choose_player',{'player':home}); self.assertEqual((m['phase'],m['turn']),('choose_action','away'))
+        self.assertEqual(set(self.state(m)['choices']),{'away','home'})
+        m=self.cmd(m,'away','choose_action',{'action':'DEF'}); self.assertEqual(m['turn'],'home')
+        self.assertNotIn('action',self.state(m,'home')['choices']['away'])
+        self.assertNotIn('action',self.state(m)['choices']['away'])
+        m=self.cmd(m,'home','choose_action',{'action':'ATK'}); self.assertEqual(m['choices']['away']['action'],'DEF')
+        self.assertEqual(m['phase'],'rough'); self.assertEqual(m['events'][-1]['minute'],0)
+        m=self.cmd(m,'away','rough',{'use':False}); m=self.cmd(m,'home','shoot',{'use':True})
+        self.assertEqual(m['sides']['away']['keeper_defense']['adjusted'],48)
+        self.assertEqual(m['sides']['away']['keeper_defense']['printed'],50)
+
+    def test_new_flow_draw_then_discard_and_resume(self):
+        self.seed(); m=self.start(self.draft(new_flow=True))
+        for _ in range(10):
+            if m['phase']=='renew': break
+            m=self.step(m)
+        self.assertEqual(m['phase'],'renew'); self.assertEqual(m['turn'],'away')
+        z=self.state(m,'away')['sides']['away']; old=z['hand']; count=z['deck_count']
+        self.cmd(m,'away','discard',{'discard':old[0]},409)
+        m=self.cmd(m,'away','draw'); self.assertEqual((m['phase'],m['turn']),('discard','away'))
+        z=self.state(m,'away')['sides']['away']; self.assertEqual(len(z['hand']),4); self.assertEqual(z['deck_count'],count-1)
+        drawn=z['hand'][-1]; self.assertNotIn(drawn,old); self.assertNotIn('hand',self.state(m,'home')['sides']['away'])
+        self.cmd(m,'away','draw',{},409)
+        raw=self.c.get('/data/export').content
+        with TestClient(create_app(Path(self.tmp.name)/'new-flow.db')) as dest:
+            r=dest.post('/data/import?mode=replace&preview=false&confirm=true',content=raw); self.assertEqual(r.status_code,200,r.text)
+            v=dest.get(f'/matches/{m["id"]}?side=away').json(); self.assertEqual(v['sides']['away']['hand'],z['hand']); self.assertEqual(v['phase'],'discard')
+            r=dest.post(f'/matches/{m["id"]}/commands',json={'version':v['version'],'side':'away','action':'discard','data':{'discard':drawn}}); self.assertEqual(r.status_code,200,r.text)
+        m=self.cmd(m,'away','discard',{'discard':drawn}); z=self.state(m,'away')['sides']['away']; self.assertEqual(z['hand'],old); self.assertIn(drawn,z['discard']); self.assertEqual((m['phase'],m['turn']),('renew','home'))
+        for _ in range(250):
+            if m['status']=='finished': break
+            m=self.step(m)
+        self.assertEqual(m['status'],'finished'); self.assertEqual(m['round'],10)
+        self.assertEqual([e['minute'] for e in m['events'] if e['type']=='player_choices'],m['minutes'])
+        self.assertEqual(len([e for e in m['events'] if e['type']=='active_player']),20)
+        self.assertEqual(len([e for e in m['events'] if e['type']=='collective_wear']),6)
+        self.assertEqual(len([e for e in m['events'] if e['type']=='renew']),14)
+
+    def test_new_flow_import_partial_selection(self):
+        self.seed(); m=self.start(self.draft(new_flow=True)); m=self.step(m)
+        for phase in ('choose_player','choose_action'):
+            if phase=='choose_action': m=self.step(m); m=self.step(m)
+            self.assertEqual(m['phase'],phase)
+            for fmt in ('json','sqlite'):
+                raw=self.c.get('/data/export?format='+fmt).content
+                with TestClient(create_app(Path(self.tmp.name)/(phase+'-'+fmt+'.db'))) as dest:
+                    r=dest.post('/data/import?mode=replace&preview=false&confirm=true',content=raw); self.assertEqual(r.status_code,200,r.text)
+                    self.assertEqual(dest.get(f'/matches/{m["id"]}?side=home').json(),self.state(m,'home'))
+
     def test_full_match_persists_and_hides(self):
         self.seed(); m=self.draft(); mid=m['id']; pid=self.ids['home'][1]
         ls=m['preparation']['home']['lineup']; swapped={**ls,'outfield':ls['outfield'][1:]+ls['reserves'],'reserves':[pid]}

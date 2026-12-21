@@ -11,7 +11,7 @@ from .store import transaction, load, dump, require, RuleError, all_data
 TABLES=('teams','players','referees','transfers','matches')
 MAX_BYTES=100*1024*1024
 SIDES={'home','away'}
-PHASES={'choose','rough','shoot','renew','reorganize_goal','reorganize_half','reorganize_penalty','penalty','replace_expulsion','finished','cancelled'}
+PHASES={'choose','choose_player','choose_action','discard','rough','shoot','renew','reorganize_goal','reorganize_half','reorganize_penalty','penalty','replace_expulsion','finished','cancelled'}
 COLS={'teams':('id','data'),'players':('id','team_id','data'),'referees':('id','data'),'transfers':('id','player_id','from_team','to_team','data','created_at'),'matches':('id','home','away','status','version','data')}
 
 def obj(x):
@@ -99,8 +99,19 @@ def match_state(m):
         require(len(current)==len(set(current)) and set(current)==set(ids) and set(z['initial_deck'])==set(ls.outfield) and len(z['initial_deck'])==len(ls.outfield),'Cartas ausentes ou repetidas no estado de jogo.')
         require(integer(z['substitutions'])<=m['sub_limit'],'Substituições inválidas.'); used.extend(current)
     require(len(used)==len(set(used)) and set(used)==set(ps),'Elencos da partida inconsistentes.')
-    for side,c in obj(m['choices']).items():
-        require(side in SIDES and c['player'] in ps and c['action'] in ('ATK','DEF','CTRL'),'Escolha de carta inválida.')
+    flow=m.get('flow_version',1); require(type(flow) is int and flow in (1,2),'Versão do fluxo inválida.')
+    choices=obj(m['choices'])
+    for side,c in choices.items():
+        require(side in SIDES and c['player'] in ps and (c.get('action') in ('ATK','DEF','CTRL') or (flow==2 and m['phase'] in ('choose_player','choose_action','cancelled') and 'action' not in c)),'Escolha de carta inválida.')
+    if status=='playing' and flow==2:
+        if m['phase']=='choose_player':
+            require(set(choices)==(set() if m['turn']=='away' else {'away'}) and all('action' not in c for c in choices.values()),'Seleção de atleta inconsistente.')
+        if m['phase']=='choose_action':
+            require(set(choices)==SIDES and {k for k,c in choices.items() if 'action' in c}==(set() if m['turn']=='away' else {'away'}),'Seleção de ação inconsistente.')
+        if m['phase'] in ('choose_player','choose_action'):
+            require(all(c['player'] in zones[k]['hand'] for k,c in choices.items()),'Atleta ativo fora da mão.')
+        if m['phase']=='discard':
+            require(len(zones[m['turn']]['hand'])==4,'Descarte pendente exige quatro cartas.')
     for pid,c in obj(m['cards']).items():
         require(pid in ps and type(c['red']) is bool,'Cartão inválido.'); integer(c['yellow'])
     require(type(m['goal']) is bool and (m['pending'] is None or isinstance(m['pending'],dict)),'Lance pendente inválido.')

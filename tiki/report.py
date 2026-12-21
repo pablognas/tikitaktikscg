@@ -4,7 +4,7 @@ from copy import deepcopy
 
 LABELS = {
     'kickoff':'Início da partida','second_half':'Início do segundo tempo',
-    'player_choices':'Escolha dos jogadores','duel':'Duelo','rough_play':'Jogo brusco',
+    'active_player':'Jogador ativo revelado','player_choices':'Escolha dos jogadores','duel':'Duelo','rough_play':'Jogo brusco',
     'risk':'Teste de Risco','penalty_awarded':'Pênalti marcado','yellow_card':'Cartão amarelo',
     'red_card':'Cartão vermelho','warning':'Advertência verbal','penalty':'Cobrança de pênalti',
     'goal':'Gol','shot':'Finalização','declined_shot':'Finalização recusada',
@@ -36,7 +36,7 @@ def build(mid, state, version, names):
         'referee':state.get('referee'), 'base_minutes':state.get('minutes',[]),
         'score':state.get('score'),'official_score':state.get('official_score'),
         'cancel_reason':state.get('cancel_reason'), 'players':players,
-        'timeline_version':state.get('timeline_version',1),
+        'timeline_version':state.get('timeline_version',1),'flow_version':state.get('flow_version',1),
         'penalty_grid':{'rows':4,'cols':state.get('penalty_grid_cols',8)},
         'events':sporting_events(state),
     }
@@ -55,6 +55,7 @@ def as_text(report):
     def details(e):
         # Dados completos preservados no JSON; no TXT, IDs são traduzidos em nomes.
         kind=e['type']; d={k:v for k,v in e.items() if k not in ('seq','round','minute','type')}
+        if kind=='active_player': return f"{names[d['side']]}: {names.get(d['player'],d['player'])}"
         if kind=='player_choices':
             actions={'ATK':'Ataque','DEF':'Defesa','CTRL':'Controle'}
             return ' | '.join(f"{names[side]}: {names.get(choice['player'],choice['player'])} ({actions.get(choice['action'],choice['action'])}{' · −10 improvisação' if d.get('position_penalties',{}).get(side) else ''})" for side,choice in sorted(d['choices'].items(),key=lambda item:item[0]!='home'))

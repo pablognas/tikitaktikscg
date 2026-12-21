@@ -1,4 +1,4 @@
-# Tiki-Taktiks Card Game — Interface v0.5 / API local v0.5.1
+# Tiki-Taktiks Card Game — Interface v0.6 / API local v0.6.0
 
 **Protótipo de PLAYTEST.** Motor de edição e motor de partidas independentes, coordenados pela API global. Não altera os documentos do projeto nem importa automaticamente regras da gestão de 1872 ou do Futebol XL posicional.
 
@@ -121,24 +121,28 @@ Pode omitir `lineup` para manter a escalação copiada do cadastro. Condições 
 
 ### 4. Jogar
 
-`GET /matches/{mid}?side=home` ou `?side=away` mostra a mão do lado consultado, fase (`phase`), vez (`turn`), posse, placar, condições e eventos. Sem `side`, nenhuma mão é exibida. A ordem do deck não aparece na visão pública. O ambiente é local e de confiança: **não existe autenticação ou autorização por jogador**; um operador pode consultar ambos os lados. As escolhas são registradas visitante primeiro e reveladas juntas quando o mandante escolhe.
+`GET /matches/{mid}?side=home` ou `?side=away` mostra a mão do lado consultado, fase (`phase`), vez (`turn`), posse, placar, condições e eventos. Sem `side`, nenhuma mão é exibida. A ordem do deck não aparece na visão pública. O ambiente é local e de confiança: **não existe autenticação ou autorização por jogador**; um operador pode consultar ambos os lados. Nas partidas novas, os atletas ativos são revelados imediatamente, visitante primeiro e mandante depois. Só então visitante e mandante escolhem suas ações, ocultas até ambas serem confirmadas. A Defesa impressa e ajustada dos goleiros fica disponível em `sides[side].keeper_defense`, independentemente de `side`.
 
 Toda decisão usa `POST /matches/{mid}/commands`, por exemplo:
 
 ```json
-{"version":3,"side":"away","action":"choose","data":{"player":"ID_CARTA_DA_MAO","action":"DEF"}}
+{"version":3,"side":"away","action":"choose_player","data":{"player":"ID_CARTA_DA_MAO"}}
 ```
 
 | Fase | Comando | `data` |
 |---|---|---|
-| `choose` | `choose` | `{"player":"ID","action":"ATK"}`; use ATK/CTRL com posse, DEF/CTRL sem posse |
+| `choose_player` | `choose_player` | `{"player":"ID"}`; visitante e depois mandante, revelação imediata |
+| `choose_action` | `choose_action` | `{"action":"ATK"}`; use ATK/CTRL com posse, DEF/CTRL sem posse; visitante e depois mandante |
+| `choose` (legado) | `choose` | `{"player":"ID","action":"ATK"}` |
 | `rough` | `rough` | `{"use":true}` ou false, após conhecer o resultado inicial |
 | `shoot` | `shoot` | `{"use":true}` ou false |
-| `renew` | `renew` | `{"discard":"ID"}` se houver deck; `{}` se vazio |
+| `renew` (novo fluxo) | `draw` | `{}`; compra a carta ou aplica desgaste se o deck já estiver vazio |
+| `discard` | `discard` | `{"discard":"ID"}`; uma das quatro cartas da mão, inclusive a comprada |
+| `renew` (legado) | `renew` | `{"discard":"ID"}` se houver deck; `{}` se vazio |
 | `replace_expulsion` | `replace_expulsion` | `{"player":"ID_DESCARTE"}` |
 | `reorganize_penalty`, `reorganize_goal`, `reorganize_half` | `reorganize` | `{"hand":["ID1","ID2","ID3"]}`; repetir a mão se não quiser alterar |
 | `penalty` | `penalty` | `{"player":"ID_COBRADOR_DA_MAO"}` |
-| `choose`, antes de qualquer escolha | `substitute` | `{"out":"ID_SAIDA","in":"ID_RESERVA"}` |
+| `choose_player` ou `choose` (legado), antes de qualquer escolha | `substitute` | `{"out":"ID_SAIDA","in":"ID_RESERVA"}` |
 
 A API decide os resultados e rola d12/d8 quando necessário. Duelo normal não usa dado. O jogo segue em fases; ações fora da fase, versões antigas e escolhas fora da mão são rejeitadas. Nas rodadas 1–7, a mão é renovada ou sofre desgaste coletivo quando não há deck; da 8 à 10, desgaste coletivo automático. O intervalo inicia a reorganização da mão. Após gol, a reorganização ocorre depois da renovação; antes do pênalti, ocorre antes da cobrança. Pênalti sorteia uma célula do mapa do batedor e compara com a cobertura integral do goleiro; não gera desgaste. Ao final, as condições dos relacionados são gravadas no cadastro, uma única vez. O placar de mesa e o placar oficial são distintos em WO.
 
@@ -156,7 +160,7 @@ curl -o sumula.txt "http://127.0.0.1:8000/matches/ID_PARTIDA/export?format=txt"
 curl -o sumula.json "http://127.0.0.1:8000/matches/ID_PARTIDA/export?format=json"
 ```
 
-A exportação não avança o jogo, não repete sorteios e não altera o banco. Pode ser realizada durante a partida (registro parcial), após finalização ou cancelamento. Não contém a ordem secreta do deck nem escolhas ainda não reveladas. A apresentação das cartas e o embaralhamento pré-jogo não aparecem na súmula. A escolha dos jogadores e das ações em cada rodada aparece como `player_choices`, somente após os dois lados confirmarem. Os demais eventos técnicos durante a partida continuam disponíveis. Não é gerada automaticamente em disco; cada chamada retorna o arquivo. Exemplos fictícios em `examples/`.
+A exportação não avança o jogo, não repete sorteios e não altera o banco. Pode ser realizada durante a partida (registro parcial), após finalização ou cancelamento. Não contém a ordem secreta do deck nem escolhas ainda não reveladas. A apresentação das cartas e o embaralhamento pré-jogo não aparecem na súmula. No fluxo novo, cada revelação do atleta ativo aparece como `active_player` no minuto-base; o resumo `player_choices` com as ações e os resultados aparece no mesmo minuto após ambas as ações serem confirmadas. No fluxo legado, apenas `player_choices` é registrado. Os demais eventos técnicos durante a partida continuam disponíveis. Não é gerada automaticamente em disco; cada chamada retorna o arquivo. Exemplos fictícios em `examples/`.
 
 ### Cronologia esportiva (v0.3)
 
@@ -211,7 +215,7 @@ A versão com interface inclui todo o backend v0.4 e os arquivos estáticos `web
 - Árbitros: registrar e editar os limites cumulativos.
 - Nova partida: definir equipes, árbitro, competição, posse dos dois tempos, limites e minutos-base. A sugestão de minutos 0,9,18,27,36,45,54,63,72,81 e os limites iniciais 5 são preenchimentos editáveis, não nova regra aprovada.
 - Preparação: editar as escalações temporárias e condições de cada relacionado. Confirmar o início; a API embaralha os decks.
-- Mesa: conferir placar, rodada, posse e zonas. Passar o controle ao jogador indicado, revelar sua mão, selecionar a carta e ação, confirmar. Cada fase mostra os controles correspondentes: jogo brusco, chute, renovação, reorganização, pênalti, recomposição ou substituição. O adversário não recebe a mão na consulta normal de turno. A interface permite acesso ao mandante antes de ambas as escolhas para substituições. A proteção é apenas de passagem de controle, não autenticação: não usar com adversários não confiáveis ou expor o servidor à rede.
+- Mesa: conferir placar, rodada, posse e zonas. Passar o controle ao jogador indicado, revelar sua mão, selecionar e revelar o atleta, depois selecionar a ação quando ambos os atletas estiverem revelados. Na renovação, comprar antes de escolher o descarte. A Defesa ajustada dos goleiros permanece visível na mesa. Cada fase mostra os controles correspondentes: jogo brusco, chute, renovação, reorganização, pênalti, recomposição ou substituição. O adversário não recebe a mão na consulta normal de turno. A interface permite acesso ao mandante antes da primeira escolha de atleta para substituições. A proteção é apenas de passagem de controle, não autenticação: não usar com adversários não confiáveis ou expor o servidor à rede.
 - Histórico: reabrir partidas interrompidas, ver resultados e exportar TXT/JSON. O painel de eventos mostra os últimos primeiro; a exportação segue a ordem de registro.
 
 ### Escopo e validação
@@ -280,3 +284,12 @@ curl -X POST 'http://127.0.0.1:8000/data/import?mode=replace&preview=false&confi
 Interpretação operacional da penalidade de 10 pontos: na linha, um goleiro de ofício tem −10 em qualquer ação de DEF, CTRL ou ATK, além de −2×Energia e −5×Lesão. Uma finalização normal usa o resultado original do duelo, já reduzido: não se aplica −10 novamente. No gol, um goleiro de ofício não recebe redutor posicional; o jogador de linha improvisado no gol continua com −10 DEF nas finalizações normais. Não se modifica OVR, atributos impressos, desgaste ou mapas de pênaltis. Um goleiro na linha pode cobrar pênalti se possuir mapa de cobrança conhecido, seguindo o sorteio normal.
 
 A interface indica a improvisação nas cartas e mostra os resultados ajustados. A súmula JSON registra `position_penalties` na escolha dos jogadores e nas finalizações novas; a súmula TXT identifica o redutor na escolha. Não há mudança de esquema SQLite; eventos antigos não são recalculados. Em partidas já iniciadas, a nova possibilidade vale para substituições e lances futuros.
+
+## Interface v0.6 / API v0.6.0 — Sequência de jogo e Defesa visível
+
+**REGRA EM TESTE — decisões expressas:** substitui a ordem antiga descarte → compra por compra → descarte e substitui a seleção conjunta de atleta/ação por duas etapas (visitante → mandante em cada etapa). O atleta escolhido é público imediatamente; manter a ação oculta até as duas confirmações é uma interpretação operacional, não uma nova regra aprovada.
+
+- Ao comprar, a mão passa de três para quatro cartas; o descarte pode ser de qualquer uma delas, inclusive a recém-comprada. Se o deck estiver vazio antes da compra, aplica-se o desgaste coletivo previsto. Não há desgaste coletivo extra apenas porque a compra esvaziou o deck. As rodadas 8–10 continuam com desgaste automático.
+- A mesa mostra os atletas ativos e as DEF impressas e ajustadas de ambos os goleiros, inclusive durante a passagem de controle. DEF ajustada = DEF impressa − 2 × Energia − 5 × Lesão − 10 quando o goleiro é improvisado. O cálculo continua no motor. Não modifica atributos impressos, pênaltis ou OVR.
+- As escolhas de atleta são registradas no minuto-base e as ações são resumidas no mesmo minuto; os eventos subsequentes conservam a cronologia anterior. A compra não expõe o ID da carta adquirida ao adversário.
+- `flow_version=2` identifica o novo fluxo. Partidas já iniciadas sem este campo (ou com valor 1) conservam o fluxo legado; rascunhos ainda não iniciados passam ao fluxo novo na inicialização. Não há migração de tabelas, reembaralhamento nem alteração de súmulas históricas. Importação JSON/SQLite admite as novas fases, incluindo mão de quatro cartas à espera do descarte.
