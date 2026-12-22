@@ -68,6 +68,64 @@ class ApiTests(unittest.TestCase):
         if phase=='renew': return self.cmd(m,side,'renew',{'discard':z['hand'][0]} if z['deck_count'] else {})
         if phase.startswith('reorganize'): return self.cmd(m,side,'reorganize',{'hand':z['hand']})
         self.fail(f'unexpected {phase}')
+    def tied_duel(self, legacy=False):
+        self.seed(); draft=self.draft(new_flow=True)
+        if legacy:
+            with transaction(Path(self.path),True) as db:
+                d=load(db.execute('SELECT data FROM matches WHERE id=?',(draft['id'],)).fetchone()[0]); d['duel_rules_version']=1
+                db.execute('UPDATE matches SET data=? WHERE id=?',(dump(d),draft['id']))
+        m=self.start(draft)
+        if legacy:
+            # Simula um jogo iniciado antes da v0.7, sem marcador de versão.
+            with transaction(Path(self.path),True) as db:
+                d=load(db.execute('SELECT data FROM matches WHERE id=?',(m['id'],)).fetchone()[0]); d.pop('duel_rules_version')
+                db.execute('UPDATE matches SET data=? WHERE id=?',(dump(d),m['id']))
+        m=self.step(m); m=self.step(m)
+        m=self.cmd(m,'away','choose_action',{'action':'CTRL'})
+        return self.cmd(m,'home','choose_action',{'action':'CTRL'})
+
+    def test_tie_keeps_possession_without_shot(self):
+        m=self.tied_duel(); self.assertEqual((m['phase'],m['turn'],m['possession']),('rough','away','home'))
+        self.assertEqual(m['pending']['results'],{'home':70,'away':70})
+        self.cmd(m,'home','rough',{'use':True},409)
+        m=self.cmd(m,'away','rough',{'use':False})
+        self.assertEqual((m['phase'],m['possession']),('renew','home'))
+        e=next(e for e in m['events'] if e['type']=='duel'); self.assertTrue(e['tied']); self.assertIsNone(e['winner']); self.assertEqual(e['possession'],'home')
+        for side in ('home','away'):
+            self.assertEqual(m['players'][m['choices'][side]['player']]['condition']['energy'],1)
+        txt=self.c.get(f'/matches/{m["id"]}/export?format=txt').text; self.assertIn('Empate (70 x 70)',txt); self.assertIn('home mantém a posse',txt)
+        self.assertEqual(self.call('GET',f'/matches/{m["id"]}/export?format=json')['duel_rules_version'],2)
+
+    def test_tie_legal_rough_recovers_possession_after_restore(self):
+        m=self.tied_duel(); raw=self.c.get('/data/export').content
+        with TestClient(create_app(Path(self.tmp.name)/'tie-restored.db')) as dest:
+            r=dest.post('/data/import?mode=replace&preview=false&confirm=true',content=raw); self.assertEqual(r.status_code,200,r.text)
+            v=dest.get(f'/matches/{m["id"]}').json(); self.assertEqual((v['phase'],v['turn'],v['duel_rules_version']),('rough','away',2))
+            with patch.object(game.RNG,'randint',side_effect=[6,12]):
+                r=dest.post(f'/matches/{m["id"]}/commands',json={'version':v['version'],'side':'away','action':'rough','data':{'use':True}})
+            self.assertEqual(r.status_code,200,r.text); m=r.json()
+            self.assertEqual((m['phase'],m['possession']),('renew','away'))
+            e=next(e for e in m['events'] if e['type']=='duel'); self.assertEqual(e['winner'],'away'); self.assertEqual(e['results'],{'home':70,'away':76})
+
+    def test_tie_illegal_rough_awards_penalty(self):
+        m=self.tied_duel()
+        with patch.object(game.RNG,'randint',side_effect=[2,12]): m=self.cmd(m,'away','rough',{'use':True})
+        self.assertEqual(m['phase'],'reorganize_penalty'); self.assertEqual(m['pending']['penalty_side'],'home'); self.assertTrue(any(e['type']=='yellow_card' for e in m['events']))
+
+    def test_tie_after_legal_rough_keeps_original_possession(self):
+        self.seed()
+        for pid in self.ids['away'][1:]: self.call('PATCH',f'/players/{pid}',{'defense':96})
+        m=self.start(self.draft(new_flow=True))
+        for _ in range(4): m=self.step(m)
+        self.assertEqual((m['phase'],m['turn']),('rough','home'))
+        with patch.object(game.RNG,'randint',side_effect=[6,12]): m=self.cmd(m,'home','rough',{'use':True})
+        self.assertEqual((m['phase'],m['possession']),('renew','home'))
+        self.assertTrue(next(e for e in m['events'] if e['type']=='duel')['tied'])
+
+    def test_legacy_tie_favors_defender(self):
+        m=self.tied_duel(legacy=True); self.assertEqual((m['phase'],m['possession']),('renew','away'))
+        self.assertEqual(next(e for e in m['events'] if e['type']=='duel')['winner'],'away')
+
     def test_new_flow_order_visibility_and_keeper(self):
         self.seed(); m=self.start(self.draft(new_flow=True)); self.assertEqual(m['phase'],'choose_player'); self.assertEqual(m['turn'],'away')
         self.assertEqual(m['sides']['home']['keeper_defense'],{'printed':50,'adjusted':50,'position_penalty':0})

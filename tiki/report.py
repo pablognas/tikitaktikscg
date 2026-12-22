@@ -36,7 +36,7 @@ def build(mid, state, version, names):
         'referee':state.get('referee'), 'base_minutes':state.get('minutes',[]),
         'score':state.get('score'),'official_score':state.get('official_score'),
         'cancel_reason':state.get('cancel_reason'), 'players':players,
-        'timeline_version':state.get('timeline_version',1),'flow_version':state.get('flow_version',1),
+        'duel_rules_version':state.get('duel_rules_version',1),'timeline_version':state.get('timeline_version',1),'flow_version':state.get('flow_version',1),
         'penalty_grid':{'rows':4,'cols':state.get('penalty_grid_cols',8)},
         'events':sporting_events(state),
     }
@@ -59,6 +59,8 @@ def as_text(report):
         if kind=='player_choices':
             actions={'ATK':'Ataque','DEF':'Defesa','CTRL':'Controle'}
             return ' | '.join(f"{names[side]}: {names.get(choice['player'],choice['player'])} ({actions.get(choice['action'],choice['action'])}{' · −10 improvisação' if d.get('position_penalties',{}).get(side) else ''})" for side,choice in sorted(d['choices'].items(),key=lambda item:item[0]!='home'))
+        if kind=='duel' and d.get('tied'):
+            return f"Empate ({d['results']['home']} x {d['results']['away']}) — {names[d['possession']]} mantém a posse; sem finalização."
         if kind=='goal': return f"{names.get(d['player'],d['player'])} ({names[d['side']]})"+(' — pênalti' if d.get('penalty') else '')
         if kind=='penalty':
             return (f"{names.get(d['player'],d['player'])} x {names.get(d['keeper'],d['keeper'])}: "

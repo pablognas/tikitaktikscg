@@ -71,6 +71,7 @@ def match_state(m):
     for k in ('reserve_limit','sub_limit'): require(integer(m[k])<=5,'Limite inválido.')
     ref=obj(m['referee']); editor.Referee.model_validate({k:v for k,v in ref.items() if k!='id'})
     ident(m['referee_id'])
+    duel_version=m.get('duel_rules_version',1); require(type(duel_version) is int and duel_version in (1,2),'Versão da regra de duelo inválida.')
     if 'sides' not in m:
         require(status in ('draft','cancelled'),'Estado de partida incompleto.')
         prep=obj(m['preparation']); require(set(prep)==SIDES,'Preparação incompleta.')
