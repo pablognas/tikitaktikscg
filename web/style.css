@@ -12,3 +12,15 @@
 .condition-chip:last-child{margin-right:0}.token-group.zero .condition-chip{opacity:.36;background:transparent;color:var(--chip);border-style:dashed;box-shadow:none}
 .token-value{font-size:.7rem;font-weight:750;color:var(--ink);line-height:1;white-space:nowrap;font-variant-numeric:tabular-nums}
 .keeper-zone .condition-tokens{margin-top:7px}.keeper-zone .condition-chip{width:19px;height:19px;font-size:11px}.keeper-zone .token-stack{height:21px}.keeper-zone .token-group{min-width:21px}.keeper-zone .condition-tokens{gap:4px 5px}
+
+/* Mapas de pênalti de leitura, sem ações de edição na mesa. */
+.penalty-reference{display:grid;grid-template-columns:minmax(0,1fr) minmax(135px,200px);gap:16px;align-items:center;padding:16px;background:#1c3025;border:1px solid #7da5c4;border-radius:12px;margin-bottom:15px}
+.penalty-reference h3{margin:6px 0 3px}.penalty-reference p{margin-bottom:0}
+.match-penalty-map{display:block;margin-top:10px;padding-top:9px;border-top:1px solid #526c56;text-align:left}
+.penalty-reference .match-penalty-map{border-top:0;margin:0;padding:0}
+.map-title,.map-note{display:block;font-size:.7rem;line-height:1.35;color:var(--muted);overflow-wrap:anywhere}.map-title{color:var(--ink);font-weight:700;margin-bottom:6px}.map-note{margin-top:5px}.map-note.unknown{color:var(--gold)}
+.map-cells{display:grid;grid-template-columns:repeat(var(--map-cols),minmax(0,1fr));gap:2px;padding:4px;border:2px solid #91aa96;border-bottom:1px solid #91aa96;border-radius:3px 3px 0 0;background:#101b15}
+.map-cell{aspect-ratio:1.15;display:grid;place-items:center;background:#293b30;border:1px solid #49634e;border-radius:2px;color:#1b2517;font-size:.72rem;font-weight:850;line-height:1;min-width:0}
+.shot .map-cell.marked{background:#eac54f;border-color:#f4d977}.cover .map-cell.marked{background:#8bbbe3;border-color:#b9d8f1}
+.penalty-hand{grid-template-columns:repeat(auto-fit,minmax(min(165px,100%),1fr))}
+@media(max-width:460px){.penalty-reference{grid-template-columns:1fr}.penalty-reference .match-penalty-map{max-width:220px}}

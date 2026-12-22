@@ -284,6 +284,40 @@ class ApiTests(unittest.TestCase):
         for side in ('away','home'):
             v=self.state(m,side); m=self.cmd(m,side,'reorganize',{'hand':v['sides'][side]['hand']})
         return m,self.state(m,'home')['sides']['home']['hand'][0]
+    def test_penalty_preview_private_pool_and_reorganization(self):
+        m,pid=self.prepare_penalty([[1,2],[1,3],[6,8]],[[1,2]],6)
+        with transaction(self.path,True) as db:
+            state=load(db.execute('SELECT data FROM matches WHERE id=?',(m['id'],)).fetchone()['data'])
+            state['phase']='reorganize_penalty'; state['turn']='home'
+            z=state['sides']['home']; extra=z['deck'].pop(); z['discard'].append(extra)
+            db.execute('UPDATE matches SET data=? WHERE id=?',(dump(state),m['id']))
+        before=self.c.get('/data/export?scope=matches').json()['data']
+        public=self.call('GET',f'/matches/{m["id"]}')
+        self.assertEqual(public['penalty_preview']['shooters'],{})
+        self.assertEqual(self.state(m,'away')['penalty_preview']['shooters'],{})
+        private=self.state(m,'home'); preview=private['penalty_preview']
+        self.assertEqual((preview['rows'],preview['cols']),(4,6))
+        self.assertEqual(preview['keeper'],self.ids['away'][0])
+        self.assertEqual(preview['coverage']['cells'],[[1,2]])
+        self.assertEqual(set(preview['shooters']),set(z['hand']+[extra]))
+        self.assertEqual(preview['shooters'][pid]['cells'],[[1,2],[1,2],[4,6]])
+        self.assertEqual(before,self.c.get('/data/export?scope=matches').json()['data'])
+        hand=z['hand'][:2]+[extra]
+        m=self.cmd(m,'home','reorganize',{'hand':hand})
+        self.assertEqual(m['phase'],'penalty')
+        self.assertEqual(set(self.state(m,'home')['penalty_preview']['shooters']),set(hand))
+        with patch.object(game.RNG,'choice',return_value=(1,3)):
+            m=self.cmd(m,'home','penalty',{'player':extra})
+        self.assertNotIn('penalty_preview',m)
+        self.assertTrue(next(e for e in m['events'] if e['type']=='penalty')['saved'])
+
+    def test_penalty_preview_unknown_empty_and_legacy_maps(self):
+        self.assertIsNone(game.penalty_map_preview({'penalty_shot':None},'penalty_shot',6)['cells'])
+        self.assertIsNone(game.penalty_map_preview({'penalty_cover':None},'penalty_cover',6)['cells'])
+        self.assertEqual(game.penalty_map_preview({'penalty_cover':[]},'penalty_cover',6)['cells'],[])
+        self.assertEqual(game.penalty_map_preview({'penalty_shot':[6,8],'grid_rows':6},'penalty_shot',8)['cells'],[(4,8)])
+        self.assertIsNotNone(game.penalty_map_preview({'penalty_shot':[[4,6]],'grid_cols':6},'penalty_shot',8)['error'])
+
     def test_multiple_penalty_targets_saved(self):
         m,pid=self.prepare_penalty([[1,1],[4,6]],[[1,1]])
         before=self.state(m,'home')['players'][pid]['condition']
