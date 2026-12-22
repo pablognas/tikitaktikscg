@@ -47,10 +47,10 @@ def next_side(s):
 
 def selection_phase(s): return 'choose_player' if s.get('flow_version',1)>=2 else 'choose'
 
-def new_match(home,away,lineups,players,minutes,referee,second_half_possession,reserve_limit,sub_limit,first_possession='home',timeline_version=2,penalty_grid_cols=6,flow_version=2):
+def new_match(home,away,lineups,players,minutes,referee,second_half_possession,reserve_limit,sub_limit,first_possession='home',timeline_version=2,penalty_grid_cols=6,flow_version=2,duel_rules_version=2):
     gap=5 if timeline_version>=2 else 4
     require(len(minutes)==10 and all(type(x) is int and x>=0 for x in minutes) and (minutes[0]==0 if timeline_version>=2 else minutes[0]>=1) and all(b-a>=gap for a,b in zip(minutes,minutes[1:])), f'Informe 10 minutos-base, iniciando em 0 na nova cronologia, com intervalo mínimo de {gap} minutos.')
-    s={'flow_version':flow_version,'timeline_version':timeline_version,'penalty_grid_cols':penalty_grid_cols,'home':home,'away':away,'round':1,'minutes':minutes,'referee':referee,'second_half_possession':second_half_possession,'first_possession':first_possession,'possession':first_possession,'reserve_limit':reserve_limit,'sub_limit':sub_limit,'score':{'home':0,'away':0},'official_score':None,'status':'playing','players':deepcopy(players),'initial_players':deepcopy(players),'lineups':deepcopy(lineups),'sides':{},'events':[],'choices':{},'cards':{},'goal':False,'pending':None}
+    s={'duel_rules_version':duel_rules_version,'flow_version':flow_version,'timeline_version':timeline_version,'penalty_grid_cols':penalty_grid_cols,'home':home,'away':away,'round':1,'minutes':minutes,'referee':referee,'second_half_possession':second_half_possession,'first_possession':first_possession,'possession':first_possession,'reserve_limit':reserve_limit,'sub_limit':sub_limit,'score':{'home':0,'away':0},'official_score':None,'status':'playing','players':deepcopy(players),'initial_players':deepcopy(players),'lineups':deepcopy(lineups),'sides':{},'events':[],'choices':{},'cards':{},'goal':False,'pending':None}
     for side,ls in lineups.items():
         require(len(ls['reserves'])<=reserve_limit,'Limite de reservas excedido.')
         deck=list(ls['outfield']); RNG.shuffle(deck)
@@ -91,10 +91,11 @@ def resolve_duel(s):
     a=s['possession']; d=other(a); ca=s['choices'][a]; cd=s['choices'][d]
     x=score(s,ca['player'],ca['action']); y=score(s,cd['player'],cd['action'])
     s['pending']={'attack':a,'defend':d,'results':{a:x,d:y},'original':{a:x,d:y}}
-    loser=d if x>y else a
-    # Empate favorece defensor; não há desvantagem numérica para declarar jogo brusco.
+    new_rules=s.get('duel_rules_version',1)>=2
+    loser=d if x>y or (new_rules and x==y) else a
+    # Na regra nova, o defensor empatado pode tentar recuperar a posse por jogo brusco.
     log(s,'player_choices',minute=s['minutes'][s['round']-1],choices=deepcopy(s['choices']),results={a:x,d:y},position_penalties={side:position_penalty(s,s['choices'][side]['player'],'outfield') for side in SIDES})
-    if x==y: normal_duel(s)
+    if x==y and not new_rules: normal_duel(s)
     else: s['phase']='rough'; s['turn']=loser
 
 def normal_duel(s):
@@ -102,6 +103,11 @@ def normal_duel(s):
     minute=next_minute(s)
     for side in SIDES:
         pid=s['choices'][side]['player']; wear(s,pid,minute)
+    if s.get('duel_rules_version',1)>=2 and p['results'][a]==p['results'][d]:
+        s['possession']=a
+        log(s,'duel',minute,winner=None,tied=True,possession=a,results=p['results'],players={a:ca['player'],d:cd['player']},actions={a:ca['action'],d:cd['action']})
+        # Empate não é vitória: não habilita finalização.
+        after_lance(s); return
     winner=a if p['results'][a]>p['results'][d] else d
     s['possession']=winner
     log(s,'duel',minute,winner=winner,results=p['results'],players={a:ca['player'],d:cd['player']},actions={a:ca['action'],d:cd['action']})

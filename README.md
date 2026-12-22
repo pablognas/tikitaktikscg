@@ -1,4 +1,4 @@
-# Tiki-Taktiks Card Game — Interface v0.6 / API local v0.6.0
+# Tiki-Taktiks Card Game — Interface v0.7 / API local v0.7.0
 
 **Protótipo de PLAYTEST.** Motor de edição e motor de partidas independentes, coordenados pela API global. Não altera os documentos do projeto nem importa automaticamente regras da gestão de 1872 ou do Futebol XL posicional.
 
@@ -185,7 +185,7 @@ Faça backup de `data/tiki.sqlite3` com o servidor parado. Substitua os arquivos
 
 Base: manual experimental Card Game v0.2 (06/12/2026), decisões posteriores recuperadas no histórico de desenvolvimento sobre dez rodadas, jogo brusco, contra-ataque, desgaste coletivo e minutos de eventos. O PDF mais recente com a tabela completa não estava disponível para conferência. Esta implementação é uma base de teste, não uma nova consolidação.
 
-- Jogo brusco pela equipe inicialmente perdedora, independentemente da posse; empate não abre jogo brusco. Bônus do d12 vale só no duelo; finalização usa resultado original. Contra-ataque interpretado operacionalmente como vitória de CTRL sem posse contra ATK; confirmar com a revisão final.
+- Jogo brusco pela equipe inicialmente perdedora, independentemente da posse; desde v0.7, empate abre jogo brusco para o defensor e mantém a posse original se o resultado final continuar empatado (partidas anteriores preservam a regra antiga). Bônus do d12 vale só no duelo; finalização usa resultado original. Contra-ataque interpretado operacionalmente como vitória de CTRL sem posse contra ATK; confirmar com a revisão final.
 - Ordem física provisória: calcular atributos antes do desgaste; testar Risco já ativo antes da energia normal, mas energia adicional do jogo brusco pode ativar o teste no mesmo lance. Resistência adiciona lesão sem recalcular resultados anteriores.
 - Advertência verbal registrada como sanção no minuto seguinte. WO preserva placar se a diferença contra o infrator já for de pelo menos três gols (desempate de gravidade pendente).
 - Pênalti sem grid conhecido do goleiro ou cobrador bloqueia a cobrança; não há cobertura fictícia. Goleiro improvisado tem -10 DEF na finalização normal. Expulsão de goleiro não é gerada pelas ações atualmente implementadas, que envolvem apenas jogadores de linha.
@@ -293,3 +293,13 @@ A interface indica a improvisação nas cartas e mostra os resultados ajustados.
 - A mesa mostra os atletas ativos e as DEF impressas e ajustadas de ambos os goleiros, inclusive durante a passagem de controle. DEF ajustada = DEF impressa − 2 × Energia − 5 × Lesão − 10 quando o goleiro é improvisado. O cálculo continua no motor. Não modifica atributos impressos, pênaltis ou OVR.
 - As escolhas de atleta são registradas no minuto-base e as ações são resumidas no mesmo minuto; os eventos subsequentes conservam a cronologia anterior. A compra não expõe o ID da carta adquirida ao adversário.
 - `flow_version=2` identifica o novo fluxo. Partidas já iniciadas sem este campo (ou com valor 1) conservam o fluxo legado; rascunhos ainda não iniciados passam ao fluxo novo na inicialização. Não há migração de tabelas, reembaralhamento nem alteração de súmulas históricas. Importação JSON/SQLite admite as novas fases, incluindo mão de quatro cartas à espera do descarte.
+
+## Interface v0.7 / API v0.7.0 — Fichas e empates
+
+**REGRA EM TESTE — substitui o desempate em favor do defensor.** Em um duelo empatado inicialmente, o defensor recebe a opção de jogo brusco. Se recusar, a posse permanece com a equipe que iniciou o lance com a bola. Se usar jogo brusco, as regras já existentes de d12, Resistência, infração e disciplina são aplicadas. Se o resultado final do duelo continuar empatado (inclusive após um bote legal), a posse inicial é mantida. Interpretação operacional: empate não é vitória, portanto não habilita finalização. O empate de finalização contra a Defesa do goleiro continua sendo defesa, sem alteração.
+
+Partidas novas usam `duel_rules_version=2`; partidas antigas sem esse campo usam a regra anterior (`1`), inclusive se importadas ou retomadas. Rascunhos antigos sem esse campo usam a regra nova ao iniciar. Eventos empatados registram `winner: null`, `tied: true` e `possession` na súmula JSON; TXT e mesa identificam explicitamente o empate e a posse mantida.
+
+Fichas gráficas de Energia (amarelo/raio), Risco (laranja/exclamação) e Lesão (vermelho/cruz) aparecem nas cartas e nos goleiros da mesa. Cada categoria exibe até três fichas sobrepostas e o total numérico exato (inclusive quando superior a três); zero é uma ficha vazada. Não altera os valores do motor.
+
+**Validação v0.7:** 31 testes automatizados aprovados, incluindo empate, jogo brusco legal e ilegal, empate após bote e restauração do estado pendente. Interface conferida no Chromium usando ponte para a API real (HTTP direto bloqueado pelo ambiente).
