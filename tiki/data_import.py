@@ -127,6 +127,10 @@ def normalize(table,record):
         editor.Transfer.model_validate({k:d[k] for k in ('to_team_id','reason','reference') if k in d})
         ident(d['player_id']); require(d['from_team_id']!=d['to_team_id'],'Transferência com origem e destino iguais.')
         require(type(d['default_lineup_invalidated']) is bool,'Histórico de transferência inválido.')
+        if 'player_deleted' in d:
+            require(type(d['player_deleted']) is bool,'Marcador de exclusão inválido.')
+        if d.get('player_deleted'):
+            require(isinstance(d.get('player_name'),str) and bool(d['player_name'].strip()),'Nome histórico do jogador excluído ausente.')
         return (key,d['player_id'],d['from_team_id'],d['to_team_id'],dump(d),stamp)
     ident(key)
     if table=='matches':
@@ -142,10 +146,13 @@ def check_references(db):
     for t in all_data(db,'teams'):
         if t['default_lineup'] is not None: editor.validate_lineup(db,t['id'],t['default_lineup'])
     active=set(); players={p['id']:p for p in all_data(db,'players')}; refs={r['id'] for r in all_data(db,'referees')}
+    for r in db.execute('SELECT player_id,data FROM transfers'):
+        d=load(r['data'])
+        require(r['player_id'] in players or (d.get('player_deleted') is True and isinstance(d.get('player_name'),str) and bool(d['player_name'].strip())), 'Jogador da transferência não cadastrado.')
     for m in all_data(db,'matches'):
         require(m['referee_id'] in refs,'Árbitro da partida não cadastrado.')
-        require(set(m.get('players',{}))<=set(players),'Jogador da partida não cadastrado.')
         if m['status']=='playing':
+            require(set(m.get('players',{}))<=set(players),'Jogador da partida ativa não cadastrado.')
             for side in SIDES:
                 tid=m[side]; require(tid not in active,'Equipe em mais de uma partida ativa.'); active.add(tid)
                 ls=m['lineups'][side]; require(all(players[p]['team_id']==tid for p in [ls['goalkeeper'],*ls['outfield'],*ls['reserves']]),'Vínculo de jogador em partida ativa inconsistente.')

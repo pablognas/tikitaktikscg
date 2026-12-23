@@ -1,4 +1,4 @@
-# Tiki-Taktiks Card Game — Interface v0.8 / API local v0.8.0
+# Tiki-Taktiks Card Game — Interface / API v0.9.0-dev.01
 
 **Protótipo de PLAYTEST.** Motor de edição e motor de partidas independentes, coordenados pela API global. Não altera os documentos do projeto nem importa automaticamente regras da gestão de 1872 ou do Futebol XL posicional.
 
@@ -313,3 +313,19 @@ Fichas gráficas de Energia (amarelo/raio), Risco (laranja/exclamação) e Lesã
 - Mapa desconhecido é identificado explicitamente, sem confundir com cobertura conhecida vazia. Mapas incompatíveis são sinalizados. Nenhuma regra esportiva, dado de cadastro ou schema SQLite foi alterado.
 
 **Validação v0.8:** 33 testes automatizados aprovados. Fluxo visual conferido no Chromium usando uma ponte de testes com a API real (o acesso HTTP direto é bloqueado pelo ambiente de teste). Foram verificadas a reorganização de ambas as equipes, a seleção de três cartas incluindo um descarte, a escolha final do batedor, a cobrança e o desaparecimento dos mapas após o lance.
+
+
+## v0.9.0-dev.01 — Commit 01: exclusão definitiva de jogadores
+
+`feat/editor-delete-player` — alteração administrativa, sem mudança nas regras de partida.
+
+Na tela **Jogadores** (inclusive ao abrir **Equipes → Elenco** ou filtrar agentes livres), use **Excluir**, marque a confirmação e clique em **Excluir definitivamente**. A ação remove a linha da tabela `players`, incluindo atributos, condição física e mapas. Não é uma transferência, não cria agente livre e não é reversível pela interface. Para liberar um atleta sem apagar seu cadastro, continue usando **Transferir → Agente livre**.
+
+- Endpoint `DELETE /players/{pid}`: retorna `200` com `id`, `deleted`, `default_lineup_affected`, `default_lineup_invalidated` e `updated_drafts`. ID inexistente retorna `404`; bloqueio de partida ativa retorna `409` e não altera dados. A API mantém o bloqueio administrativo de toda equipe em partida ativa, mesmo para jogadores não relacionados. Também verifica diretamente os snapshots de partidas em andamento.
+- Escalação padrão e preparações em rascunho: remove o jogador se a escalação continuar válida (um goleiro e ao menos seis jogadores de linha); caso contrário, limpa a escalação afetada, exigindo nova seleção. Remove as condições personalizadas correspondentes; ao limpar a escalação de rascunho, limpa também suas condições. Rascunhos afetados recebem nova versão para impedir edição concorrente com dados desatualizados.
+- Partidas encerradas e canceladas permanecem intactas, com snapshots de atletas e súmulas preservados. Exportações de cadastro não incluem o jogador excluído; exportações históricas mantêm referências anteriores. O histórico de transferências preserva seus registros, acrescentando `player_deleted: true` e `player_name` (nome do cadastro no momento da exclusão). Não se trata de um cadastro residual. Não são criadas transferências artificiais.
+- O esquema SQLite migra automaticamente e de forma transacional a tabela `transfers`: a coluna histórica `player_id` deixa de exigir a existência do cadastro atual. As demais chaves estrangeiras permanecem. A importação verifica a existência dos jogadores de partidas ativas e de transferências sem marcação de exclusão; snapshots encerrados/cancelados são independentes do cadastro atual. O formato administrativo continua `schema_version: 1`; os arquivos anteriores podem ser importados nesta versão. A v0.8 não foi projetada para importar arquivos novos contendo referências históricas a jogadores excluídos.
+
+**Atualização:** antes de iniciar esta versão, exporte um backup completo SQLite na v0.8 e guarde-o fora da pasta do programa. Encerre o servidor antigo, extraia o ZIP em nova pasta e copie o banco anterior para `data/tiki.sqlite3`. O servidor fará a migração no primeiro início. Para voltar à v0.8, use o backup anterior à migração (alterações posteriores não serão recuperadas nesse retorno).
+
+**Validação desta entrega:** 40 testes automatizados (33 anteriores + 7 novos), incluindo exclusão de agentes livres, escalações e rascunhos, exclusão do goleiro, bloqueio e atomicidade em partida ativa, preservação de canceladas/encerradas e transferências, restauração JSON/SQLite, migração de banco legado e rejeição de transferências órfãs sem marcação. JavaScript validado com `node --check web/app.js`. Fluxo de confirmação, cancelamento e exclusão pela interface conferido no Chromium com ponte para a API real; HTTP direto bloqueado pelo ambiente de testes. Nenhuma funcionalidade dos commits 02–12 foi implementada nesta entrega.

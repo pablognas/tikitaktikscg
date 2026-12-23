@@ -135,3 +135,52 @@ def transfer(db,pid,body):
     data={**body.model_dump(),'player_id':pid,'from_team_id':src,'default_lineup_invalidated':invalidated}
     cur=db.execute('INSERT INTO transfers(player_id,from_team,to_team,data) VALUES(?,?,?,?)',(pid,src,dest,dump(data)))
     return {'transfer_id':cur.lastrowid,**data,'player':p}
+
+
+def without_player(lineup,pid):
+    """Return (new lineup, affected). Never persist an invalid lineup."""
+    if not lineup: return lineup,False
+    if pid==lineup['goalkeeper']: return None,True
+    if pid in lineup['outfield']:
+        if len(lineup['outfield'])==6: return None,True
+        lineup['outfield'].remove(pid); return lineup,True
+    if pid in lineup['reserves']:
+        lineup['reserves'].remove(pid); return lineup,True
+    return lineup,False
+
+def delete_player(db,pid):
+    p=one(db,'players',pid)
+    # Preserve the existing administrative lock for participating clubs.
+    unlocked(db,p['team_id'])
+    for row in db.execute("SELECT data FROM matches WHERE status='playing'"):
+        require(pid not in load(row['data']).get('players',{}),'Jogador relacionado para uma partida em andamento; exclusão bloqueada.',409)
+    lineup_affected=False; lineup_invalidated=False
+    if p['team_id'] is not None:
+        t=one(db,'teams',p['team_id'])
+        t['default_lineup'],lineup_affected=without_player(t['default_lineup'],pid)
+        if lineup_affected:
+            lineup_invalidated=t['default_lineup'] is None
+            db.execute('UPDATE teams SET data=? WHERE id=?',(dump(t),t['id']))
+    # Drafts are editable, not historical snapshots. Reconcile any references
+    # (including drafts made before a transfer), and invalidate stale UI versions.
+    drafts=[]
+    for row in db.execute("SELECT id,data,version FROM matches WHERE status='draft'").fetchall():
+        m=load(row['data']); changed=False
+        for prep in m['preparation'].values():
+            prep['lineup'],affected=without_player(prep['lineup'],pid)
+            if affected:
+                changed=True
+                if prep['lineup'] is None: prep['conditions']={}
+            if pid in prep['conditions']:
+                del prep['conditions'][pid]; changed=True
+        if changed:
+            db.execute('UPDATE matches SET data=?,version=? WHERE id=?',(dump(m),row['version']+1,row['id']))
+            drafts.append(row['id'])
+    # Preserve transfer history without retaining the player record. The name
+    # is a historical label, not a new cadastro or free-agent entry.
+    for row in db.execute('SELECT id,data FROM transfers WHERE player_id=?',(pid,)).fetchall():
+        d=load(row['data']); d['player_name']=p['name']; d['player_deleted']=True
+        db.execute('UPDATE transfers SET data=? WHERE id=?',(dump(d),row['id']))
+    db.execute('DELETE FROM players WHERE id=?',(pid,))
+    return {'id':pid,'deleted':True,'default_lineup_affected':lineup_affected,
+            'default_lineup_invalidated':lineup_invalidated,'updated_drafts':drafts}

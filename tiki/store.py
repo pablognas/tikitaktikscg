@@ -24,11 +24,23 @@ def init(path):
         CREATE TABLE IF NOT EXISTS referees(id TEXT PRIMARY KEY, data TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS teams(id TEXT PRIMARY KEY, data TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS players(id TEXT PRIMARY KEY, team_id TEXT REFERENCES teams(id), data TEXT NOT NULL);
-        CREATE TABLE IF NOT EXISTS transfers(id INTEGER PRIMARY KEY, player_id TEXT NOT NULL REFERENCES players(id), from_team TEXT REFERENCES teams(id), to_team TEXT REFERENCES teams(id), data TEXT NOT NULL, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
+        CREATE TABLE IF NOT EXISTS transfers(id INTEGER PRIMARY KEY, player_id TEXT NOT NULL, from_team TEXT REFERENCES teams(id), to_team TEXT REFERENCES teams(id), data TEXT NOT NULL, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
         CREATE TABLE IF NOT EXISTS matches(id TEXT PRIMARY KEY, home TEXT NOT NULL REFERENCES teams(id), away TEXT NOT NULL REFERENCES teams(id), status TEXT NOT NULL, version INTEGER NOT NULL, data TEXT NOT NULL);
         CREATE INDEX IF NOT EXISTS players_team ON players(team_id);
         CREATE INDEX IF NOT EXISTS matches_status ON matches(status);
         ''')
+        # Transferências são registros históricos, não vínculos com o cadastro vivo.
+        # Migração atômica do esquema v0.8; mantém IDs, datas e dados originais.
+        db.execute('BEGIN IMMEDIATE')
+        try:
+            if any(r['table']=='players' for r in db.execute('PRAGMA foreign_key_list(transfers)')):
+                db.execute('''CREATE TABLE transfers_dev01(id INTEGER PRIMARY KEY, player_id TEXT NOT NULL, from_team TEXT REFERENCES teams(id), to_team TEXT REFERENCES teams(id), data TEXT NOT NULL, created_at TEXT DEFAULT CURRENT_TIMESTAMP)''')
+                db.execute('INSERT INTO transfers_dev01 SELECT id,player_id,from_team,to_team,data,created_at FROM transfers')
+                db.execute('DROP TABLE transfers')
+                db.execute('ALTER TABLE transfers_dev01 RENAME TO transfers')
+            db.commit()
+        except BaseException:
+            db.rollback(); raise
 
 @contextmanager
 def transaction(path, write=False):

@@ -498,4 +498,97 @@ class ApiTests(unittest.TestCase):
         r=self.call('POST',f'/players/{pid}/transfer',{'to_team_id':t,'reason':'teste'}); self.assertEqual(r['player']['team_id'],t)
         m=self.draft(); self.call('POST',f'/matches/{m["id"]}/start',{'version':0},422)
 
+    def test_delete_free_agent_is_permanent(self):
+        p=self.call('POST','/players',{'name':'Duplicado','position':'ATA','atk':90,'ctrl':80,'defense':70,'penalty_shot':[[1,6]],'condition':ZERO},201)
+        pid=p['id']; self.assertTrue(self.call('DELETE',f'/players/{pid}')['deleted'])
+        self.call('GET',f'/players/{pid}',status=404)
+        self.call('DELETE',f'/players/{pid}',status=404)
+        self.assertEqual(self.call('GET','/players?free=true'),[])
+        self.assertEqual(self.call('GET','/data/export?scope=players')['data']['players'],[])
+        with transaction(self.path) as db:
+            self.assertEqual(db.execute('SELECT count(*) FROM players WHERE id=?',(pid,)).fetchone()[0],0)
+
+    def test_delete_updates_default_and_draft_lineups(self):
+        self.seed(n=7); tid=self.teams['home']; ids=self.ids['home']; m=self.draft(new_flow=True)
+        ls=m['preparation']['home']['lineup']; m=self.call('PUT',f'/matches/{m["id"]}/prepare/home?version={m["version"]}',{'lineup':ls,'conditions':{ids[-1]:ZERO,ids[1]:ZERO,ids[2]:ZERO}})
+        result=self.call('DELETE',f'/players/{ids[-1]}'); self.assertEqual(result['updated_drafts'],[m['id']]); self.assertFalse(result['default_lineup_invalidated'])
+        d=self.state(m); self.assertEqual(d['version'],m['version']+1); self.assertEqual(d['preparation']['home']['lineup']['reserves'],[]); self.assertNotIn(ids[-1],d['preparation']['home']['conditions'])
+        self.assertEqual(self.call('GET',f'/teams/{tid}')['default_lineup']['reserves'],[])
+        self.call('POST',f'/matches/{m["id"]}/start',{'version':m['version']},409)
+        result=self.call('DELETE',f'/players/{ids[1]}'); self.assertFalse(result['default_lineup_invalidated'])
+        self.assertEqual(len(self.call('GET',f'/teams/{tid}')['default_lineup']['outfield']),6)
+        d=self.state(m); self.assertEqual(d['preparation']['home']['conditions'],{ids[2]:ZERO})
+        result=self.call('DELETE',f'/players/{ids[2]}'); self.assertTrue(result['default_lineup_invalidated'])
+        self.assertIsNone(self.call('GET',f'/teams/{tid}')['default_lineup']); d=self.state(m)
+        self.assertEqual(d['preparation']['home'],{'lineup':None,'conditions':{}})
+        self.call('POST',f'/matches/{m["id"]}/start',{'version':d['version']},422)
+        self.assertEqual(len(self.call('GET',f'/teams/{tid}')['roster']),6)
+
+    def test_delete_goalkeeper_requires_new_lineup(self):
+        self.seed(); m=self.draft(); pid=self.ids['home'][0]
+        self.assertTrue(self.call('DELETE',f'/players/{pid}')['default_lineup_invalidated'])
+        self.assertIsNone(self.state(m)['preparation']['home']['lineup'])
+        self.assertIsNone(self.call('GET',f'/teams/{self.teams["home"]}')['default_lineup'])
+
+    def test_delete_blocked_during_active_match_then_allowed_after_cancel(self):
+        self.seed(); m=self.start(self.draft()); pid=self.ids['home'][1]
+        before=self.call('GET','/data/export')['data']
+        self.call('DELETE',f'/players/{pid}',status=409)
+        self.assertEqual(self.call('GET','/data/export')['data'],before)
+        m=self.call('POST',f'/matches/{m["id"]}/cancel',{'version':m['version'],'reason':'Teste'})
+        before=self.call('GET',f'/matches/{m["id"]}/audit')
+        self.call('DELETE',f'/players/{pid}')
+        self.assertEqual(self.call('GET',f'/matches/{m["id"]}/audit'),before)
+        raw=self.c.get('/data/export').content
+        with TestClient(create_app(Path(self.tmp.name)/'cancelled.db')) as dest:
+            r=dest.post('/data/import?mode=replace&preview=false&confirm=true',content=raw); self.assertEqual(r.status_code,200,r.text)
+            self.assertEqual(dest.get(f'/matches/{m["id"]}/audit').json(),before)
+
+    def test_delete_preserves_finished_match_and_transfers_and_restores_both_formats(self):
+        self.seed(); m=self.start(self.draft(new_flow=True))
+        for _ in range(200):
+            if m['status']=='finished': break
+            m=self.step(m)
+        self.assertEqual(m['status'],'finished'); pid=self.ids['home'][1]
+        self.call('POST',f'/players/{pid}/transfer',{'to_team_id':None,'reason':'Teste'})
+        old_transfer=self.call('GET','/transfers')[0]
+        audit=self.call('GET',f'/matches/{m["id"]}/audit'); url=f'/matches/{m["id"]}/export'; txt=self.c.get(url+'?format=txt').content; js=self.c.get(url+'?format=json').json()
+        self.call('DELETE',f'/players/{pid}')
+        self.assertEqual(self.call('GET','/transfers'),[{**old_transfer,'player_deleted':True,'player_name':'home-1'}])
+        self.assertEqual(self.call('GET',f'/matches/{m["id"]}/audit'),audit)
+        self.assertEqual(self.c.get(url+'?format=txt').content,txt); self.assertEqual(self.c.get(url+'?format=json').json(),js)
+        expected=self.call('GET','/data/export')['data']
+        for fmt in ('json','sqlite'):
+            raw=self.c.get('/data/export?format='+fmt).content
+            with TestClient(create_app(Path(self.tmp.name)/('delete-'+fmt+'.db'))) as dest:
+                r=dest.post('/data/import?mode=replace&preview=false&confirm=true',content=raw); self.assertEqual(r.status_code,200,r.text)
+                self.assertEqual(dest.get('/data/export').json()['data'],expected)
+                self.assertEqual(dest.get(f'/players/{pid}').status_code,404)
+                self.assertEqual(dest.get(url+'?format=txt').content,txt)
+                self.assertEqual(dest.get(url+'?format=json').json(),js)
+
+    def test_delete_migrates_legacy_transfer_table_without_losing_records(self):
+        self.seed(); pid=self.ids['home'][1]; self.call('POST',f'/players/{pid}/transfer',{'to_team_id':None,'reason':'Legado'})
+        old=self.call('GET','/transfers')
+        # Recreate the exact v0.8 foreign key, then reopen through the new app.
+        with transaction(self.path,True) as db:
+            db.execute('CREATE TABLE transfers_old(id INTEGER PRIMARY KEY, player_id TEXT NOT NULL REFERENCES players(id), from_team TEXT REFERENCES teams(id), to_team TEXT REFERENCES teams(id), data TEXT NOT NULL, created_at TEXT DEFAULT CURRENT_TIMESTAMP)')
+            db.execute('INSERT INTO transfers_old SELECT * FROM transfers'); db.execute('DROP TABLE transfers'); db.execute('ALTER TABLE transfers_old RENAME TO transfers')
+        with TestClient(create_app(self.path)) as dest:
+            self.assertEqual(dest.get('/transfers').json(),old)
+            self.assertEqual(dest.delete(f'/players/{pid}').status_code,200)
+            self.assertEqual(dest.get('/players/'+pid).status_code,404)
+            self.assertEqual(dest.get('/transfers').json()[0]['id'],old[0]['id'])
+        with transaction(self.path) as db:
+            self.assertFalse(db.execute('PRAGMA foreign_key_check').fetchall())
+            self.assertFalse(any(r['table']=='players' for r in db.execute('PRAGMA foreign_key_list(transfers)')))
+
+    def test_import_rejects_unmarked_orphan_transfer(self):
+        self.seed(); pid=self.ids['home'][1]; self.call('POST',f'/players/{pid}/transfer',{'to_team_id':None,'reason':'Teste'})
+        self.call('DELETE',f'/players/{pid}'); raw=self.call('GET','/data/export')
+        del raw['data']['transfers'][0]['player_deleted']
+        with TestClient(create_app(Path(self.tmp.name)/'orphan.db')) as dest:
+            r=dest.post('/data/import?mode=replace&preview=false&confirm=true',json=raw); self.assertEqual(r.status_code,422,r.text)
+            self.assertEqual(dest.get('/players').json(),[])
+
 if __name__=='__main__': unittest.main()
