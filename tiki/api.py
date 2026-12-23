@@ -33,7 +33,7 @@ class Cancel(Version):
 
 def create_app(db_path=None):
     path=Path(db_path or os.getenv('TIKI_DB','data/tiki.sqlite3')); init(path)
-    app=FastAPI(title='Tiki-Taktiks Card Game — API Global',version='0.9.0-dev.02',description='Protótipo local; edição administrativa e motor de partidas independentes.')
+    app=FastAPI(title='Tiki-Taktiks Card Game — API Global',version='0.9.0-dev.03',description='Protótipo local; edição administrativa e motor de partidas independentes.')
     @app.exception_handler(RuleError)
     async def rule_error(request,exc): return JSONResponse(status_code=exc.status,content={'detail':str(exc)})
     @app.exception_handler(ValidationError)
@@ -44,7 +44,7 @@ def create_app(db_path=None):
     @app.get('/ui', include_in_schema=False)
     def interface(): return FileResponse(web_dir / 'index.html')
     @app.get('/api-info')
-    def root(): return {'name':'Tiki-Taktiks Card Game','version':'0.9.0-dev.02','docs':'/docs','status':'playtest','modules':['editor','match_engine']}
+    def root(): return {'name':'Tiki-Taktiks Card Game','version':'0.9.0-dev.03','docs':'/docs','status':'playtest','modules':['editor','match_engine']}
     @app.get('/data/export',tags=['Dados'],response_class=Response)
     def export_data(format:Literal['json','sqlite']='json',scope:Literal['all','teams','players','referees','transfers','matches']='all'):
         """Exportação administrativa. Pode conter decks e escolhas secretas de partidas ativas."""
@@ -94,7 +94,7 @@ def create_app(db_path=None):
     @app.get('/players',tags=['Edição'])
     def players(team_id:str|None=None,free:bool=False):
         with transaction(path) as db:
-            return [p for p in all_data(db,'players') if (not free or p['team_id'] is None) and (team_id is None or p['team_id']==team_id)]
+            return editor.sorted_players(p for p in all_data(db,'players') if (not free or p['team_id'] is None) and (team_id is None or p['team_id']==team_id))
     @app.post('/players',status_code=201,tags=['Edição'])
     def create_player(body:editor.Player):
         with transaction(path,True) as db: return editor.create_player(db,body)

@@ -1,5 +1,6 @@
 """Motor de edição: nenhuma dependência do motor de partidas."""
 from uuid import uuid4
+from unicodedata import normalize, combining
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator, model_validator
 from typing import Literal
 from .store import require, one, dump, load, RuleError
@@ -85,9 +86,20 @@ def unlocked(db,*team_ids):
     for tid in set(team_ids):
         if tid is not None: require(not active_team(db,tid),'Equipe em partida ativa; edição bloqueada.',409)
 
+POSITION_ORDER = {pos: i for i, pos in enumerate(('GOL', 'DEF', 'MEI', 'ATA'))}
+
+def player_sort_key(player):
+    """Ordem de exibição: posição impressa, nome sem distinção de acentos/caixa, ID."""
+    name = str(player.get('name', '')).casefold()
+    alphabetical = ''.join(c for c in normalize('NFD', name) if not combining(c))
+    return (POSITION_ORDER.get(player.get('position'), len(POSITION_ORDER)), alphabetical, name, player['id'])
+
+def sorted_players(players):
+    return sorted(players, key=player_sort_key)
+
 def roster(db,tid):
     one(db,'teams',tid)
-    return [load(r['data']) for r in db.execute('SELECT data FROM players WHERE team_id=? ORDER BY id',(tid,))]
+    return sorted_players(load(r['data']) for r in db.execute('SELECT data FROM players WHERE team_id=?',(tid,)))
 
 def validate_lineup(db,tid, lineup):
     ls=Lineup.model_validate(lineup).model_dump(mode='json'); p={x['id']:x for x in roster(db,tid)}

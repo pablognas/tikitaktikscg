@@ -657,4 +657,37 @@ class ApiTests(unittest.TestCase):
                 r=dest.post('/data/import?mode=replace&preview=false&confirm=true',content=before[fmt]); self.assertEqual(r.status_code,200,r.text)
                 self.assertEqual(dest.get(url+'/audit').json(),old_audit)
 
+    def test_players_position_order_in_all_listings(self):
+        team=self.call('POST','/teams',{'name':'Clube A','country':'Teste'},201)['id']
+        other=self.call('POST','/teams',{'name':'Clube B','country':'Teste'},201)['id']
+        players=[]
+        for name,pos,tid in [('Zeca','ATA',team),('Bruno','DEF',team),('Álvaro','DEF',team),('Zeno','GOL',team),('Ana','MEI',team),('Adão','GOL',team),('Beto','GOL',other),('Carlos','DEF',None),('Abel','ATA',None)]:
+            players.append(self.call('POST','/players',{'name':name,'position':pos,'team_id':tid,'atk':50,'ctrl':50,'defense':50},201))
+        expected=['Adão','Beto','Zeno','Álvaro','Bruno','Carlos','Ana','Abel','Zeca']
+        names=lambda rows:[p['name'] for p in rows]
+        self.assertEqual(names(self.call('GET','/players')),expected)
+        own=['Adão','Zeno','Álvaro','Bruno','Ana','Zeca']
+        self.assertEqual(names(self.call('GET',f'/players?team_id={team}')),own)
+        self.assertEqual(names(self.call('GET',f'/teams/{team}')['roster']),own)
+        self.assertEqual(names(self.call('GET','/players?free=true')),['Carlos','Abel'])
+        self.assertEqual(names(self.call('GET',f'/players?team_id={team}&free=true')),[])
+
+    def test_player_order_updates_on_edit_and_transfer(self):
+        self.seed(); tid=self.teams['home']; pid=self.ids['home'][-1]
+        self.call('PATCH',f'/players/{pid}',{'position':'GOL','name':'Afonso'})
+        self.assertEqual(self.call('GET',f'/teams/{tid}')['roster'][0]['id'],pid)
+        self.call('POST',f'/players/{pid}/transfer',{'to_team_id':None,'reason':'Teste'})
+        self.assertNotIn(pid,[p['id'] for p in self.call('GET',f'/teams/{tid}')['roster']])
+        self.assertEqual(self.call('GET','/players?free=true')[0]['id'],pid)
+
+    def test_order_is_read_only_and_preserves_lineup_and_match_state(self):
+        self.seed(); m=self.start(self.draft(new_flow=True))
+        before=self.call('GET','/data/export')['data']
+        for side,tid in self.teams.items():
+            self.call('GET',f'/teams/{tid}')
+            self.call('GET',f'/players?team_id={tid}')
+        self.call('GET','/players')
+        self.assertEqual(self.call('GET','/data/export')['data'],before)
+        self.assertEqual(self.state(m),m)
+
 if __name__=='__main__': unittest.main()

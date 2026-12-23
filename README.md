@@ -1,4 +1,4 @@
-# Tiki-Taktiks Card Game — Interface / API v0.9.0-dev.02
+# Tiki-Taktiks Card Game — Interface / API v0.9.0-dev.03
 
 **Protótipo de PLAYTEST.** Motor de edição e motor de partidas independentes, coordenados pela API global. Não altera os documentos do projeto nem importa automaticamente regras da gestão de 1872 ou do Futebol XL posicional.
 
@@ -343,3 +343,14 @@ Em **Partidas e histórico**, o botão **Excluir** aparece ao lado de **Abrir** 
 - Sem mudança no esquema SQLite, nas regras ou no motor de partidas. Compatível com o banco dev.01. Nenhum dos commits 03–12 foi antecipado.
 
 **Validação desta entrega:** 44 testes automatizados aprovados (40 anteriores + 4 novos), incluindo exclusão de partida encerrada, preservação dos demais dados e condições físicas, cancelamento obrigatório, controle de versão, ausência de registros em exportações novas e recuperação por backups anteriores. JavaScript validado com `node --check web/app.js`. Teste de interface no Chromium validou o filtro, a disponibilidade do botão por estado, confirmação obrigatória, cancelamento do diálogo, exclusão e atualização da lista; a comunicação foi feita por ponte para a API real porque o ambiente bloqueia navegação HTTP direta.
+
+
+## v0.9.0-dev.03 — Commit 03: ordenação por posição
+
+- `GET /players` (inclusive com filtros) e `GET /teams/{id}` (`roster`) exibem os jogadores na ordem GOL → DEF → MEI → ATA, usando a posição original cadastrada.
+- Dentro de cada posição, nomes são ordenados alfabeticamente, desconsiderando caixa e acentos na chave principal, com desempate determinístico por nome e ID.
+- A listagem geral, elencos, agentes livres, editor de escalação padrão e editor de preparação usam a mesma ordem; o resumo da preparação ordena linha e reservas separadamente. O goleiro escalado continua em seu campo próprio.
+- Não altera atributos, funções, condições físicas, ordem de escalações salvas, decks, exportações históricas ou regras. Ao editar uma escalação, os atletas que permanecem na mesma função mantêm sua ordem interna; novos atletas entram ao final do grupo.
+- Sem migração adicional do banco. Não inclui os atributos adicionais ou listas dinâmicas previstos nos commits seguintes.
+
+**Validação desta entrega:** 47 testes automatizados aprovados (44 anteriores + 3 novos). Os novos testes cobrem listagens e filtros, edição de posição, transferência e preservação do estado de partidas e escalações. JavaScript validado com `node --check web/app.js`. No Chromium, usando uma ponte para a API real (navegação HTTP direta bloqueada no ambiente), foram verificados elenco, busca, escalação padrão, resumo da preparação e editor de preparação, inclusive salvamento sem reordenar a escalação persistida.

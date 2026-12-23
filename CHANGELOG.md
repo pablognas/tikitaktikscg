@@ -1,5 +1,12 @@
 # Changelog — desenvolvimento v0.9
 
+## v0.9.0-dev.03 — feat/player-position-sort
+
+- Ordenação por posição impressa GOL → DEF → MEI → ATA e nome na API e nas telas de elenco e escalação.
+- Resumo da preparação também ordenado por grupo; escalações salvas mantêm a ordem interna.
+- Sem migração ou alteração do motor de partidas.
+- 47 testes aprovados (44 regressão + 3 novos); telas de elenco e escalação verificadas no Chromium.
+
 ## v0.9.0-dev.02 — feat/history-delete-match
 
 - Exclusão definitiva de partidas encerradas ou canceladas na tela de histórico e API, com confirmação na interface e controle de versão no servidor.
