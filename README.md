@@ -1,4 +1,4 @@
-# Tiki-Taktiks Card Game — Interface v0.7 / API local v0.7.0
+# Tiki-Taktiks Card Game — Interface v0.8 / API local v0.8.0
 
 **Protótipo de PLAYTEST.** Motor de edição e motor de partidas independentes, coordenados pela API global. Não altera os documentos do projeto nem importa automaticamente regras da gestão de 1872 ou do Futebol XL posicional.
 
@@ -303,3 +303,13 @@ Partidas novas usam `duel_rules_version=2`; partidas antigas sem esse campo usam
 Fichas gráficas de Energia (amarelo/raio), Risco (laranja/exclamação) e Lesão (vermelho/cruz) aparecem nas cartas e nos goleiros da mesa. Cada categoria exibe até três fichas sobrepostas e o total numérico exato (inclusive quando superior a três); zero é uma ficha vazada. Não altera os valores do motor.
 
 **Validação v0.7:** 31 testes automatizados aprovados, incluindo empate, jogo brusco legal e ilegal, empate após bote e restauração do estado pendente. Interface conferida no Chromium usando ponte para a API real (HTTP direto bloqueado pelo ambiente).
+
+## Interface v0.8 / API v0.8.0 — Visualização de mapas de pênalti
+
+- Durante `reorganize_penalty`, o atacante vê os mapas de cobrança de todas as cartas elegíveis (mão e descartes); durante `penalty`, vê os mapas dos três jogadores da mão.
+- O mapa de defesa do goleiro adversário permanece visível durante as duas fases, inclusive na passagem de controle. A defesa ajustada continua na mesa.
+- O novo campo de consulta `penalty_preview` contém a cobertura do goleiro e os mapas dos candidatos apenas na visão privada do atacante em sua vez. Não registra eventos, não sorteia células e não altera o estado persistido.
+- Os mapas são exibidos no formato usado pela partida (4 × 6 para jogos novos; 4 × 8 em jogos legados), com indicação do formato original quando convertido. Se duas células originais convergirem para uma célula normalizada, o número nessa célula indica a multiplicidade de possibilidades; o sorteio permanece entre as células originais.
+- Mapa desconhecido é identificado explicitamente, sem confundir com cobertura conhecida vazia. Mapas incompatíveis são sinalizados. Nenhuma regra esportiva, dado de cadastro ou schema SQLite foi alterado.
+
+**Validação v0.8:** 33 testes automatizados aprovados. Fluxo visual conferido no Chromium usando uma ponte de testes com a API real (o acesso HTTP direto é bloqueado pelo ambiente de teste). Foram verificadas a reorganização de ambas as equipes, a seleção de três cartas incluindo um descarte, a escolha final do batedor, a cobrança e o desaparecimento dos mapas após o lance.

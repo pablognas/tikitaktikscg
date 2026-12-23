@@ -1,7 +1,7 @@
 """Pure match state machine. No HTTP, database, transfers or club editing."""
 from copy import deepcopy
 from random import SystemRandom
-from .store import require
+from .store import require, RuleError
 
 RNG=SystemRandom()
 SIDES=('away','home')
@@ -152,6 +152,35 @@ def convert_grid(cell,rows,cols=8,target_cols=6):
     require(cols==target_cols or (cols,target_cols)==(8,6),'Mapas incompatíveis com o formato desta partida.')
     return r,c
 
+def penalty_map_preview(player, field, target_cols):
+    """Read-only view using the same coordinate conversion as the penalty engine.
+    Repeated normalized shot cells preserve the weight of each original cell.
+    """
+    raw=player.get(field)
+    rows=player.get('grid_rows',4); cols=player.get('grid_cols',8)
+    result={'original_rows':rows,'original_cols':cols,'cells':None,'error':None}
+    if raw is None or (field=='penalty_shot' and not raw):
+        return result
+    original=[tuple(raw)] if raw and isinstance(raw[0],int) else list(dict.fromkeys(tuple(c) for c in raw))
+    try:
+        result['cells']=[convert_grid(c,rows,cols,target_cols) for c in original]
+        if field=='penalty_cover': result['cells']=sorted(set(result['cells']))
+    except RuleError as exc:
+        result['error']=str(exc)
+    return result
+
+def penalty_preview(s,side=None):
+    """Expose the defending keeper and only the requesting attacker's eligible pool."""
+    attacker=s['pending']['penalty_side']; defender=other(attacker)
+    cols=s.get('penalty_grid_cols',8); keeper=side_zone(s,defender)['goalkeeper']
+    result={'attacker':attacker,'defender':defender,'keeper':keeper,'rows':4,'cols':cols,
+            'coverage':penalty_map_preview(s['players'][keeper],'penalty_cover',cols),'shooters':{}}
+    if side==attacker and s['turn']==side:
+        z=side_zone(s,side)
+        pool=z['hand']+(z['discard'] if s['phase']=='reorganize_penalty' else [])
+        result['shooters']={pid:penalty_map_preview(s['players'][pid],'penalty_shot',cols) for pid in pool}
+    return result
+
 def penalty(s,side,pid):
     z=side_zone(s,side); require(pid in z['hand'],'Cobrador deve estar na mão.')
     g=side_zone(s,other(side))['goalkeeper']; p=s['players'][pid]; keeper=s['players'][g]
@@ -247,4 +276,6 @@ def public_view(s,side=None):
         v['choices']={st:({**val} if st==side else {'player':val['player']}) for st,val in s['choices'].items()}
     for st,z in v['sides'].items():
         g=z['goalkeeper']; z['keeper_defense']={'printed':s['players'][g]['defense'],'adjusted':score(s,g,'DEF',role='goalkeeper'),'position_penalty':position_penalty(s,g,'goalkeeper')}
+    if s['status']=='playing' and s['phase'] in ('reorganize_penalty','penalty'):
+        v['penalty_preview']=penalty_preview(s,side)
     return v
