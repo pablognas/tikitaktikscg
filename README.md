@@ -1,4 +1,4 @@
-# Tiki-Taktiks Card Game — Interface / API v0.9.0-dev.01
+# Tiki-Taktiks Card Game — Interface / API v0.9.0-dev.02
 
 **Protótipo de PLAYTEST.** Motor de edição e motor de partidas independentes, coordenados pela API global. Não altera os documentos do projeto nem importa automaticamente regras da gestão de 1872 ou do Futebol XL posicional.
 
@@ -329,3 +329,17 @@ Na tela **Jogadores** (inclusive ao abrir **Equipes → Elenco** ou filtrar agen
 **Atualização:** antes de iniciar esta versão, exporte um backup completo SQLite na v0.8 e guarde-o fora da pasta do programa. Encerre o servidor antigo, extraia o ZIP em nova pasta e copie o banco anterior para `data/tiki.sqlite3`. O servidor fará a migração no primeiro início. Para voltar à v0.8, use o backup anterior à migração (alterações posteriores não serão recuperadas nesse retorno).
 
 **Validação desta entrega:** 40 testes automatizados (33 anteriores + 7 novos), incluindo exclusão de agentes livres, escalações e rascunhos, exclusão do goleiro, bloqueio e atomicidade em partida ativa, preservação de canceladas/encerradas e transferências, restauração JSON/SQLite, migração de banco legado e rejeição de transferências órfãs sem marcação. JavaScript validado com `node --check web/app.js`. Fluxo de confirmação, cancelamento e exclusão pela interface conferido no Chromium com ponte para a API real; HTTP direto bloqueado pelo ambiente de testes. Nenhuma funcionalidade dos commits 02–12 foi implementada nesta entrega.
+
+
+## v0.9.0-dev.02 — Commit 02: exclusão de partidas do histórico
+
+`feat/history-delete-match` — alteração exclusivamente administrativa.
+
+Em **Partidas e histórico**, o botão **Excluir** aparece ao lado de **Abrir** apenas em partidas encerradas ou canceladas. O diálogo identifica o confronto, placar e estado. Marque a confirmação e pressione **Excluir definitivamente**; cancelar ou fechar o diálogo não modifica o banco. Para remover um rascunho ou uma partida em andamento, abra-a e use **Cancelar partida** antes de excluir.
+
+- `DELETE /matches/{mid}?version=N` retorna `200` com `id`, `deleted: true` e `previous_status`. Use a versão retornada por `GET /matches`. Partida inexistente: `404`; versão desatualizada ou estado não permitido: `409`; versão ausente ou inválida: `422`. Verificação e exclusão ocorrem na mesma transação de escrita.
+- Remove definitivamente a linha de `matches`, incluindo eventos, súmula, snapshots e auditoria. Não há desfazer pela interface. Equipes, jogadores, árbitros, escalações, transferências e demais partidas permanecem inalterados. As condições físicas já gravadas ao encerrar a partida não são revertidas.
+- Exportações administrativas posteriores não incluem a partida excluída; os endpoints da súmula e auditoria passam a retornar `404`. Arquivos previamente exportados não são alterados e podem restaurar a partida via importação administrativa, sujeita às validações existentes. Faça backup antes de excluir dados importantes.
+- Sem mudança no esquema SQLite, nas regras ou no motor de partidas. Compatível com o banco dev.01. Nenhum dos commits 03–12 foi antecipado.
+
+**Validação desta entrega:** 44 testes automatizados aprovados (40 anteriores + 4 novos), incluindo exclusão de partida encerrada, preservação dos demais dados e condições físicas, cancelamento obrigatório, controle de versão, ausência de registros em exportações novas e recuperação por backups anteriores. JavaScript validado com `node --check web/app.js`. Teste de interface no Chromium validou o filtro, a disponibilidade do botão por estado, confirmação obrigatória, cancelamento do diálogo, exclusão e atualização da lista; a comunicação foi feita por ponte para a API real porque o ambiente bloqueia navegação HTTP direta.

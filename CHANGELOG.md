@@ -1,5 +1,13 @@
 # Changelog — desenvolvimento v0.9
 
+## v0.9.0-dev.02 — feat/history-delete-match
+
+- Exclusão definitiva de partidas encerradas ou canceladas na tela de histórico e API, com confirmação na interface e controle de versão no servidor.
+- Rascunhos e partidas em andamento devem ser cancelados primeiro.
+- Preserva cadastros, condições físicas já gravadas e outras partidas. Exportações posteriores omitem o jogo excluído.
+- Sem migração adicional ou alteração no motor de partidas.
+- 44 testes aprovados (40 regressão + 4 novos); confirmação e atualização do histórico verificadas no Chromium.
+
 ## v0.9.0-dev.01 — feat/editor-delete-player
 
 - Exclusão definitiva do cadastro pelo editor e API; não confundir com agente livre.

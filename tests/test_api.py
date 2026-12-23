@@ -591,4 +591,70 @@ class ApiTests(unittest.TestCase):
             r=dest.post('/data/import?mode=replace&preview=false&confirm=true',json=raw); self.assertEqual(r.status_code,422,r.text)
             self.assertEqual(dest.get('/players').json(),[])
 
+    def test_delete_finished_match_preserves_other_records(self):
+        self.seed(); m=self.start(self.draft(new_flow=True))
+        for _ in range(200):
+            if m['status']=='finished': break
+            m=self.step(m)
+        self.assertEqual(m['status'],'finished')
+        self.assertTrue(any(p['condition']!=ZERO for p in self.call('GET','/players')))
+        self.call('POST',f'/players/{self.ids["home"][-1]}/transfer',{'to_team_id':None,'reason':'Teste'})
+        other=self.draft(new_flow=True)
+        before=self.call('GET','/data/export')['data']; mid=m['id']; url=f'/matches/{mid}'
+        self.assertEqual(self.c.get(url+'/export?format=txt').status_code,200)
+        self.assertEqual(self.call('DELETE',url+f'?version={m["version"]}'),{'id':mid,'deleted':True,'previous_status':'finished'})
+        before['matches']=[x for x in before['matches'] if x['id']!=mid]
+        self.assertEqual(self.call('GET','/data/export')['data'],before)
+        self.assertEqual([x['id'] for x in self.call('GET','/matches')],[other['id']])
+        for suffix in ('','/audit','/export?format=txt','/export?format=json'):
+            self.assertEqual(self.c.get(url+suffix).status_code,404)
+        with transaction(self.path) as db:
+            self.assertEqual(db.execute('SELECT count(*) FROM matches WHERE id=?',(mid,)).fetchone()[0],0)
+            self.assertFalse(db.execute('PRAGMA foreign_key_check').fetchall())
+
+    def test_delete_match_requires_cancellation_for_draft_or_active(self):
+        self.seed(); draft=self.draft(new_flow=True); m=self.start(self.draft(new_flow=True))
+        before=self.call('GET','/data/export')['data']
+        for x in (draft,m):
+            url=f'/matches/{x["id"]}'
+            self.call('DELETE',url+f'?version={x["version"]}',status=409)
+        self.assertEqual(self.call('GET','/data/export')['data'],before)
+        for x in (draft,m):
+            url=f'/matches/{x["id"]}'
+            x=self.call('POST',url+'/cancel',{'version':x['version'],'reason':'Teste de exclusão'})
+            self.assertEqual(self.call('DELETE',url+f'?version={x["version"]}')['previous_status'],'cancelled')
+        before['matches']=[]
+        self.assertEqual(self.call('GET','/data/export')['data'],before)
+        # A exclusão não deixa bloqueios administrativos nem impede iniciar nova partida.
+        self.assertEqual(self.start(self.draft(new_flow=True))['status'],'playing')
+
+    def test_delete_match_requires_current_version_and_existing_id(self):
+        self.seed(); m=self.draft(); url=f'/matches/{m["id"]}'
+        m=self.call('POST',url+'/cancel',{'version':m['version'],'reason':'Teste'})
+        before=self.call('GET','/data/export')['data']
+        self.call('DELETE',url+f'?version={m["version"]-1}',status=409)
+        for suffix in ('','?version=-1','?version=abc'):
+            self.call('DELETE',url+suffix,status=422)
+        self.call('DELETE','/matches/nonexistent?version=0',status=404)
+        self.assertEqual(self.call('GET','/data/export')['data'],before)
+        self.call('DELETE',url+f'?version={m["version"]}')
+        self.call('DELETE',url+f'?version={m["version"]}',status=404)
+
+    def test_delete_match_backup_roundtrip_and_old_backup_recovery(self):
+        self.seed(); m=self.start(self.draft(new_flow=True)); url=f'/matches/{m["id"]}'
+        m=self.call('POST',url+'/cancel',{'version':m['version'],'reason':'Teste'})
+        old_audit=self.call('GET',url+'/audit'); other=self.draft(new_flow=True)
+        before={fmt:self.c.get('/data/export?format='+fmt).content for fmt in ('json','sqlite')}
+        self.call('DELETE',url+f'?version={m["version"]}')
+        after=self.call('GET','/data/export')['data']
+        self.assertEqual([x['id'] for x in self.call('GET','/data/export?scope=matches')['data']['matches']],[other['id']])
+        for fmt in ('json','sqlite'):
+            raw=self.c.get('/data/export?format='+fmt).content
+            with TestClient(create_app(Path(self.tmp.name)/('match-delete-'+fmt+'.db'))) as dest:
+                r=dest.post('/data/import?mode=replace&preview=false&confirm=true',content=raw); self.assertEqual(r.status_code,200,r.text)
+                self.assertEqual(dest.get('/data/export').json()['data'],after)
+                self.assertEqual(dest.get(url).status_code,404)
+                r=dest.post('/data/import?mode=replace&preview=false&confirm=true',content=before[fmt]); self.assertEqual(r.status_code,200,r.text)
+                self.assertEqual(dest.get(url+'/audit').json(),old_audit)
+
 if __name__=='__main__': unittest.main()
