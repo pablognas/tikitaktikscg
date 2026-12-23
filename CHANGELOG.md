@@ -1,5 +1,12 @@
 # Changelog — desenvolvimento v0.9
 
+## v0.9.0-dev.04 — feat/lineup-player-attributes
+
+- Colunas de DEF, CTRL, ATK e OVR na escalação padrão e preparação, com prévia ajustada em tempo real e condições E/L/R no resumo.
+- Prévia de improvisação e condições desconhecidas/inválidas; OVR impresso preservado.
+- Sem migração ou alteração no motor de partidas; mantém listas e ordem das escalações.
+- 47 testes de regressão + 1 teste automatizado de interface Chromium aprovados.
+
 ## v0.9.0-dev.03 — feat/player-position-sort
 
 - Ordenação por posição impressa GOL → DEF → MEI → ATA e nome na API e nas telas de elenco e escalação.

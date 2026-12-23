@@ -1,4 +1,4 @@
-# Tiki-Taktiks Card Game — Interface / API v0.9.0-dev.03
+# Tiki-Taktiks Card Game — Interface / API v0.9.0-dev.04
 
 **Protótipo de PLAYTEST.** Motor de edição e motor de partidas independentes, coordenados pela API global. Não altera os documentos do projeto nem importa automaticamente regras da gestão de 1872 ou do Futebol XL posicional.
 
@@ -354,3 +354,14 @@ Em **Partidas e histórico**, o botão **Excluir** aparece ao lado de **Abrir** 
 - Sem migração adicional do banco. Não inclui os atributos adicionais ou listas dinâmicas previstos nos commits seguintes.
 
 **Validação desta entrega:** 47 testes automatizados aprovados (44 anteriores + 3 novos). Os novos testes cobrem listagens e filtros, edição de posição, transferência e preservação do estado de partidas e escalações. JavaScript validado com `node --check web/app.js`. No Chromium, usando uma ponte para a API real (navegação HTTP direta bloqueada no ambiente), foram verificados elenco, busca, escalação padrão, resumo da preparação e editor de preparação, inclusive salvamento sem reordenar a escalação persistida.
+
+
+## v0.9.0-dev.04 — Commit 04: atributos na escalação
+
+- O editor de escalação padrão mostra posição original e os valores impressos DEF, CTRL, ATK e OVR em colunas separadas, inclusive para atletas não relacionados. OVR ausente aparece como `—`; zero e valores acima de 300 são exibidos integralmente.
+- No editor de preparação e no resumo das duas equipes, os atributos impressos permanecem visíveis e os ajustados aparecem abaixo, em verde. As condições específicas da partida prevalecem sobre o cadastro. O resumo apresenta também Energia/Lesão/Risco (E/L/R).
+- A prévia responde imediatamente à mudança de função e condição física (inclusive preenchimento de desconhecidos com zero), usando os redutores vigentes: `atributo - 2*energia - 5*lesão - penalidade_posicional`. Goleiro de ofício na linha: −10 nos três atributos; atleta de linha no gol: −10 DEF. Para a função de goleiro, apenas DEF ajustada é aplicável. Para reservas e não relacionados, a prévia usa somente o redutor físico, pois a função em campo ainda não foi definida. Risco não reduz os atributos diretamente.
+- Condições desconhecidas, incompletas ou inválidas (inclusive incompatibilidade entre Energia e Risco) não geram estimativas ajustadas. Ao limpar todos os campos, usa-se a condição cadastrada quando conhecida, conforme o comportamento de salvamento existente. OVR nunca sofre redutores.
+- Não altera a composição, ordem, regras, validações da API, esquema SQLite nem estados das partidas. O cálculo na interface é apenas uma prévia visual; a resolução continua no motor de partidas. Alterações de condições na preparação não modificam o cadastro. A escalação dinâmica em três listas fica para o Commit 05; a horizontalização geral fica para o Commit 08.
+
+**Validação:** 47 testes de regressão da API e um novo teste automatizado de interface no Chromium (48 testes aprovados neste ambiente). O teste de interface usa a API real via TestClient, compara a prévia à função de cálculo do motor e verifica valores impressos, OVR ausente/zero/acima de 300, improvisação, Risco, condições inválidas/desconhecidas, persistência e preservação da ordem interna e do cadastro. Sintaxe JavaScript validada com `node --check web/app.js`. Para repetir o teste de interface, instale opcionalmente `playwright` e Chromium e execute `python -m pytest -q tests/test_lineup_ui.py` (se necessário, defina `TIKI_CHROMIUM` para o executável). Sem essas dependências, o teste de interface é ignorado; o restante da suíte não depende delas.

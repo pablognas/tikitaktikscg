@@ -24,3 +24,13 @@
 .shot .map-cell.marked{background:#eac54f;border-color:#f4d977}.cover .map-cell.marked{background:#8bbbe3;border-color:#b9d8f1}
 .penalty-hand{grid-template-columns:repeat(auto-fit,minmax(min(165px,100%),1fr))}
 @media(max-width:460px){.penalty-reference{grid-template-columns:1fr}.penalty-reference .match-penalty-map{max-width:220px}}
+
+/* Commit 04: atributos compactos nas telas de escalação, sem alterar a mesa. */
+dialog:has(.lineup-table){width:min(1120px,calc(100vw - 24px))}
+.lineup-table th,.lineup-table td,.lineup-summary th,.lineup-summary td{padding:6px 6px}
+.lineup-table select{padding:7px 9px}
+.lineup-stat{text-align:center;white-space:nowrap;font-variant-numeric:tabular-nums}
+.lineup-stat small{display:block;font-size:.72rem;color:var(--accent);font-weight:600;margin-top:3px}
+th.lineup-stat small{color:var(--muted);font-size:.62rem;font-weight:400;letter-spacing:0;text-transform:none}
+.lineup-summary .lineup-group th{background:var(--panel2);color:var(--muted);padding:7px 6px}
+.lineup-summary td:first-child{overflow-wrap:anywhere;min-width:90px}
