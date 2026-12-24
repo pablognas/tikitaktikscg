@@ -1,5 +1,12 @@
 # Changelog — desenvolvimento v0.9
 
+## v0.9.0-dev.09 — feat/random-kickoff
+
+- Escolha manual ou sorteio da posse inicial no início efetivo do jogo. Resultado persistido e registrado na súmula web/TXT/JSON.
+- Segundo tempo manual ou oposto à posse inicial; sugestão automática da segunda opção no formulário quando selecionado Sortear.
+- Importação de JSON e SQLite com configuração pendente no rascunho e valores resolvidos em partidas iniciadas. Sem migração de banco.
+- 60 testes aprovados em cinco execuções separadas (54 API e 6 de interface); quatro novos de API e um novo de interface.
+
 ## v0.9.0-dev.08 — refactor/widescreen-match-layout
 
 - Mesa horizontal com equipes lado a lado, placar compacto, goleiros e atletas ativos, mão e ações abaixo, súmula independente à direita.

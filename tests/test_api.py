@@ -744,4 +744,71 @@ class ApiTests(unittest.TestCase):
         m=self.call('POST',f'/matches/{m["id"]}/cancel',{'version':m['version'],'reason':'Teste'})
         self.assertEqual(self.call('GET',url+'?format=json')['lineups'],m['initial_lineups'])
 
+    def kickoff_draft(self, first='random', second='opposite', **kwargs):
+        ref=self.call('POST','/referees',{'name':'Sorteio','red':1,'yellow':3,'foul':5},201)
+        return self.call('POST','/matches',{'home':self.teams['home'],'away':self.teams['away'],'minutes':[0,9,18,27,36,45,54,63,72,81],'referee_id':ref['id'],'first_possession':first,'second_half_possession':second,'reserve_limit':5,'sub_limit':5,**kwargs},201)
+
+    def test_random_kickoff_once_both_outcomes_and_second_half(self):
+        self.seed(n=6)
+        for winner in game.SIDES:
+            with patch.object(game.RNG,'choice',return_value=winner) as rng:
+                m=self.kickoff_draft(); url=f'/matches/{m["id"]}'
+                self.assertEqual(self.state(m)['first_possession'],'random')
+                self.assertEqual(self.call('GET',url+'/export?format=json')['events'],[])
+                rng.assert_not_called()
+                m=self.start(m); rng.assert_called_once_with(game.SIDES)
+                self.assertEqual((m['first_possession'],m['possession'],m['second_half_possession']),(winner,winner,game.other(winner)))
+                event={'seq':1,'round':1,'minute':0,'type':'kickoff','possession':winner,'method':'random'}
+                self.assertEqual(m['events'],[event]); self.assertEqual(self.call('GET',url+'/export?format=json')['events'],[event])
+                self.assertIn('Sorteio da posse inicial: '+winner,self.c.get(url+'/export?format=txt').text)
+                self.assertEqual(self.state(m)['events'],[event])
+                self.call('POST',url+'/start',{'version':m['version']},409)
+                with TestClient(create_app(self.path)) as reopened:
+                    self.assertEqual(reopened.get(url).json()['first_possession'],winner)
+                for _ in range(100):
+                    if m['round']==6: break
+                    m=self.step(m)
+                self.assertEqual(m['round'],6); self.assertEqual(m['possession'],game.other(winner)); rng.assert_called_once_with(game.SIDES)
+                self.call('POST',url+'/cancel',{'version':m['version'],'reason':'Teste'})
+
+    def test_manual_kickoff_and_manual_second_half_override(self):
+        self.seed(n=6)
+        for first,second,result in [('home','away','home'),('away','home','away'),('home','opposite','home'),('random','home','home')]:
+            with patch.object(game.RNG,'choice',return_value=result) as rng:
+                m=self.start(self.kickoff_draft(first,second))
+                self.assertEqual(m['possession'],result)
+                self.assertEqual(m['second_half_possession'],game.other(result) if second=='opposite' else second)
+                if first=='random': rng.assert_called_once_with(game.SIDES)
+                else:
+                    rng.assert_not_called(); self.assertNotIn('method',m['events'][0])
+                self.call('POST',f'/matches/{m["id"]}/cancel',{'version':m['version'],'reason':'Teste'})
+
+    def test_kickoff_import_draft_and_started_json_sqlite(self):
+        self.seed(n=6); draft=self.kickoff_draft(); active=self.kickoff_draft()
+        with patch.object(game.RNG,'choice',return_value='away') as rng:
+            active=self.start(active); rng.assert_called_once_with(game.SIDES)
+        for fmt in ('json','sqlite'):
+            raw=self.c.get('/data/export?format='+fmt).content
+            with TestClient(create_app(Path(self.tmp.name)/('kickoff-'+fmt+'.db'))) as dest, patch.object(game.RNG,'choice',return_value='home') as rng:
+                r=dest.post('/data/import?mode=replace&preview=false&confirm=true',content=raw); self.assertEqual(r.status_code,200,r.text)
+                draft_url=f'/matches/{draft["id"]}'; active_url=f'/matches/{active["id"]}'
+                self.assertEqual(dest.get(draft_url).json()['first_possession'],'random')
+                self.assertEqual(dest.get(active_url).json()['events'],active['events']); rng.assert_not_called()
+                r=dest.post(active_url+'/cancel',json={'version':active['version'],'reason':'Teste'}); self.assertEqual(r.status_code,200,r.text)
+                r=dest.post(draft_url+'/start',json={'version':draft['version']}); self.assertEqual(r.status_code,200,r.text)
+                self.assertEqual(r.json()['first_possession'],'home'); rng.assert_called_once_with(game.SIDES)
+
+    def test_invalid_kickoff_and_failed_start_do_not_draw(self):
+        self.seed(n=6)
+        ref=self.call('POST','/referees',{'name':'Teste','red':1,'yellow':3,'foul':5},201)
+        body={'home':self.teams['home'],'away':self.teams['away'],'minutes':[0,9,18,27,36,45,54,63,72,81],'referee_id':ref['id'],'first_possession':'random','second_half_possession':'opposite','reserve_limit':5,'sub_limit':5}
+        with patch.object(game.RNG,'choice') as rng:
+            self.call('POST','/matches',{**body,'first_possession':'opposite'},422)
+            self.call('POST','/matches',{**body,'second_half_possession':'random'},422)
+            m=self.kickoff_draft(reserve_limit=0)
+            self.call('POST',f'/matches/{m["id"]}/start',{'version':m['version']},422)
+            self.assertEqual(self.state(m)['first_possession'],'random'); rng.assert_not_called()
+            self.call('POST',f'/matches/{m["id"]}/cancel',{'version':m['version'],'reason':'Teste'})
+            raw=self.call('GET','/data/export'); self.assertEqual(self.c.post('/data/import?mode=replace',json=raw).status_code,200); rng.assert_not_called()
+
 if __name__=='__main__': unittest.main()

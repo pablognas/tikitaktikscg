@@ -50,12 +50,19 @@ def selection_phase(s): return 'choose_player' if s.get('flow_version',1)>=2 els
 def new_match(home,away,lineups,players,minutes,referee,second_half_possession,reserve_limit,sub_limit,first_possession='home',timeline_version=2,penalty_grid_cols=6,flow_version=2,duel_rules_version=2):
     gap=5 if timeline_version>=2 else 4
     require(len(minutes)==10 and all(type(x) is int and x>=0 for x in minutes) and (minutes[0]==0 if timeline_version>=2 else minutes[0]>=1) and all(b-a>=gap for a,b in zip(minutes,minutes[1:])), f'Informe 10 minutos-base, iniciando em 0 na nova cronologia, com intervalo mínimo de {gap} minutos.')
+    require(first_possession in (*SIDES,'random') and second_half_possession in (*SIDES,'opposite'),'Configuração de posse inválida.')
+    for ls in lineups.values():
+        require(len(ls['reserves'])<=reserve_limit,'Limite de reservas excedido.')
+    # Resolve apenas no início efetivo, depois das validações. Nunca ao consultar/importar.
+    kickoff_method='random' if first_possession=='random' else 'manual'
+    if kickoff_method=='random': first_possession=RNG.choice(SIDES)
+    if second_half_possession=='opposite': second_half_possession=other(first_possession)
     s={'duel_rules_version':duel_rules_version,'flow_version':flow_version,'timeline_version':timeline_version,'penalty_grid_cols':penalty_grid_cols,'home':home,'away':away,'round':1,'minutes':minutes,'referee':referee,'second_half_possession':second_half_possession,'first_possession':first_possession,'possession':first_possession,'reserve_limit':reserve_limit,'sub_limit':sub_limit,'score':{'home':0,'away':0},'official_score':None,'status':'playing','players':deepcopy(players),'initial_players':deepcopy(players),'lineups':deepcopy(lineups),'sides':{},'events':[],'choices':{},'cards':{},'goal':False,'pending':None}
     for side,ls in lineups.items():
-        require(len(ls['reserves'])<=reserve_limit,'Limite de reservas excedido.')
         deck=list(ls['outfield']); RNG.shuffle(deck)
         s['sides'][side]={'goalkeeper':ls['goalkeeper'],'hand':deck[:3],'deck':deck[3:],'discard':[],'reserves':list(ls['reserves']),'removed':[],'substitutions':0,'initial_deck':deck[:]}
-    ordered(s,selection_phase(s)); log(s,'kickoff',minute=0,possession=first_possession)
+    ordered(s,selection_phase(s))
+    log(s,'kickoff',minute=0,possession=first_possession,**({'method':'random'} if kickoff_method=='random' else {}))
     return s
 
 def finish(s,wo=None):

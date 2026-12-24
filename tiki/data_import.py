@@ -67,7 +67,9 @@ def match_state(m):
     home=ident(m['home']); away=ident(m['away']); require(home!=away,'Partida com equipes iguais.')
     status=m['status']; require(status in ('draft','playing','finished','cancelled'),'Status de partida inválido.')
     minutes=m['minutes']; require(isinstance(minutes,list) and len(minutes)==10 and all(type(x) is int and x>=0 for x in minutes) and all(b>a for a,b in zip(minutes,minutes[1:])),'Minutos-base inválidos.')
-    require(m['first_possession'] in SIDES and m['second_half_possession'] in SIDES,'Posse inicial inválida.')
+    # Rascunhos podem guardar a configuração ainda não resolvida; partidas iniciadas, só resultados.
+    started='sides' in m
+    require(m['first_possession'] in (SIDES if started else SIDES | {'random'}) and m['second_half_possession'] in (SIDES if started else SIDES | {'opposite'}),'Posse inicial inválida.')
     for k in ('reserve_limit','sub_limit'): require(integer(m[k])<=5,'Limite inválido.')
     ref=obj(m['referee']); editor.Referee.model_validate({k:v for k,v in ref.items() if k!='id'})
     ident(m['referee_id'])

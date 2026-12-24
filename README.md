@@ -1,4 +1,4 @@
-# Tiki-Taktiks Card Game — Interface / API v0.9.0-dev.08
+# Tiki-Taktiks Card Game — Interface / API v0.9.0-dev.09
 
 **Protótipo de PLAYTEST.** Motor de edição e motor de partidas independentes, coordenados pela API global. Não altera os documentos do projeto nem importa automaticamente regras da gestão de 1872 ou do Futebol XL posicional.
 
@@ -104,6 +104,8 @@ Substitua pelos IDs reais. Um goleiro, 6–10 jogadores de linha e até cinco re
 ```
 
 **Os minutos são apenas exemplo técnico, não tabela oficial.** Informe a tabela correta da sua revisão. Há dez rodadas e dois tempos de cinco; o método de posse em cada tempo deve ser informado. A primeira base é 0. O intervalo mínimo de 5 minutos entre bases é uma validação técnica para comportar jogo brusco, infração, segundo amarelo, vermelho e cobrança. Se a cobrança coincidir com a base seguinte, a sequência de registro (`seq`) mantém a ordem dos eventos. Cada resposta inclui `id` e `version`; use sempre a versão mais recente.
+
+**Posse (dev.09):** `first_possession` aceita `home`, `away` ou `random`; `second_half_possession` aceita `home`, `away` ou `opposite`. `random` é resolvido uma única vez no início efetivo da partida (probabilidade 1/2 para cada lado), não na criação do rascunho. `opposite` atribui o segundo tempo ao outro lado da posse inicial. Na interface, selecionar Sortear sugere automaticamente a opção oposta, mas o segundo tempo continua configurável manualmente. Os valores concretos são persistidos; o evento `kickoff` possui `method: "random"` quando sorteado, com o resultado em `possession`. Partidas manuais anteriores mantêm o formato histórico do evento.
 
 ### 2. Preparar as equipes
 
@@ -406,3 +408,15 @@ Suíte completa: 49 testes aprovados (47 de API e 2 de interface). A execução 
 - A mão e a pilha de descarte durante reorganizações são paginadas em grupos de quatro cartas; as escolhas permanecem selecionadas ao navegar entre páginas. A passagem de controle continua ocultando as mãos. Os mapas de pênalti ficam junto da mão, com a cobertura do goleiro adversário disponível. A consulta de reservas e goleiro abre uma janela de leitura, preservando a seleção.
 - Não há migração de banco, mudanças de regras, eventos exportados ou estados esportivos. Apenas interface, documentação e versão informativa da API/exportação foram alteradas.
 - Validação: 55 testes aprovados em quatro execuções separadas (50 backend, 3 de escalação/súmula, 1 do menu e 1 novo de layout). O novo teste utiliza Chromium com ponte para a API real (TestClient); verifica viewports de 1366 × 768 e 1920 × 1080, paginação e mapas de pênalti, menu aberto/recolhido, consulta de reservas, seleção persistente e fallback para 390 px. Para repetir: `python -m unittest discover -s tests -p test_widescreen_ui.py` (Playwright e Chromium opcionais).
+
+
+## v0.9.0-dev.09 — Commit 09: sorteio da posse inicial
+
+**REGRA EM TESTE — complementa a escolha manual de posse.**
+
+- Opção Sortear na configuração da partida, com 50% de chance para cada equipe. O sorteio usa `SystemRandom.choice`, após as validações iniciais e dentro da transação de início.
+- Posse no segundo tempo: escolha manual ou oposta à inicial. A UI sugere a opção oposta quando se escolhe Sortear; o usuário pode alterá-la. Não altera a prioridade de seleção de atleta/ação do visitante.
+- Rascunhos registram apenas a configuração; iniciar resolve a posse e grava o resultado. A súmula web, TXT e JSON identifica o sorteio no evento de início (0'). A abertura, exportação e importação de uma partida iniciada não sorteiam novamente.
+- Importação JSON/SQLite aceita rascunhos com opções ainda pendentes e exige valores concretos em partidas iniciadas. Nenhuma migração do esquema SQLite. Backups com novas opções de rascunho requerem dev.09 ou posterior para importação.
+- O motor só mudou na inicialização; as demais regras e o layout horizontal da mesa permanecem como na dev.08.
+- Validação: 60 testes aprovados em cinco execuções separadas (54 API e 6 de interface). Quatro novos na API (ambos os resultados, intervalo, escolhas manuais, falha de início, persistência e importação) e um novo teste Chromium via ponte com a API real (`python -m unittest discover -s tests -p test_kickoff_ui.py`).

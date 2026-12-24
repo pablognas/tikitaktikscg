@@ -76,6 +76,7 @@ def as_text(report):
     def details(e):
         # Dados completos preservados no JSON; no TXT, IDs são traduzidos em nomes.
         kind=e['type']; d={k:v for k,v in e.items() if k not in ('seq','round','minute','type')}
+        if kind=='kickoff' and d.get('method')=='random': return f"Sorteio da posse inicial: {names[d['possession']]}"
         if kind=='active_player': return f"{names[d['side']]}: {names.get(d['player'],d['player'])}"
         if kind=='player_choices':
             actions={'ATK':'Ataque','DEF':'Defesa','CTRL':'Controle'}
