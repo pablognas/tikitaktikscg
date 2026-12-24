@@ -1,5 +1,13 @@
 # Changelog — desenvolvimento v0.9
 
+## v0.9.0-dev.07 — feat/collapsible-sidebar
+
+- Botão Mostrar/Ocultar menu no cabeçalho, acessível por teclado e em telas estreitas.
+- Recolhe a coluna lateral e preserva a seleção em andamento, sem recarregar a mesa nem consultar a API.
+- Preferência local ao navegador, com fallback caso o armazenamento esteja indisponível.
+- Sem migração ou alteração do motor; horizontalização interna reservada ao Commit 08.
+- 54 testes aprovados em execuções separadas (50 API, 3 interface anteriores, 1 novo); a execução conjunta não concluiu. A preferência foi testada com armazenamento simulado, devido ao bloqueio de navegação HTTP.
+
 ## v0.9.0-dev.06 — feat/report-lineups
 
 - Escalações iniciais nas súmulas TXT, JSON e web: goleiro, linha e reservas, com nomes e posições históricas.

@@ -158,4 +158,22 @@ const clickable=active&&(['choose','choose_player','discard','penalty','replace_
 return `<div class="panel"><div class="bar"><div><div class="eyebrow">CONTROLE PRIVADO · ${A(mName(s))}</div><h2>${A(phaseNames[phase]??phase)}</h2></div>${btn('Ocultar mão',async()=>{await refresh()},'ghost')}</div><p class="muted">${A(help)}</p>${m.pending?.results?`<div class="result-box">Duelo: ${m.pending.results.home} × ${m.pending.results.away}</div>`:''}<div class="hand ${showShotMaps?'penalty-hand':''}">${pool.map(id=>athlete(id,clickable?()=>phase.startsWith('reorganize')?toggle(id):chooseOne(id):null,'outfield',showShotMaps?m.penalty_preview.shooters[id]:null)).join('')}</div><div class="actions">${controls}</div>${canSub?`<div style="margin-top:14px">${btn('Fazer substituição',substitution,'ghost')}</div>`:''}<details style="margin-top:14px"><summary>Reservas e goleiro</summary><div class="hand">${[z.goalkeeper,...z.reserves].map(id=>athlete(id,null,id===z.goalkeeper?'goalkeeper':'reserve')).join('')}</div></details></div>`}
 function renderMatch(){const m=match;if(m.status==='draft'){prep();return}if(!m.sides){view('Partida cancelada',`<div class="panel">${A(m.cancel_reason??'Cancelada antes do início.')}${exports(m)}</div>`);return}const playing=m.status==='playing';view(playing?'Mesa de jogo':'Resultado da partida',`<div class="bar"><div><span class="muted">${A(m.competition??'Partida sem competição')} · ${A(m.referee.name)}</span></div>${tag(m.status)}</div>${scoreboard()}${m.official_score?`<div class="panel">Placar oficial: <strong>${m.official_score.home} × ${m.official_score.away}</strong></div>`:''}<div class="match-layout"><div>${playing?`<div class="pitch">${zoneRow('away')}<div style="border-top:1px solid #6b866b;margin:14px 0"></div>${zoneRow('home')}${activePlayers()}</div>${penaltyKeeper()}${gamePanel()}<div class="actions">${btn('Cancelar partida',cancelMatch,'danger')}</div>`:`<div class="panel"><h2>${m.status==='finished'?'Partida encerrada':'Partida cancelada'}</h2><p class="muted">${A(m.cancel_reason??'O resultado e os eventos foram preservados no banco local.')}</p>${exports(m)}<p><a class="button" href="#matches">Voltar ao histórico</a></p></div>`}</div><div>${timeline()}</div></div>`)}
 async function refresh(){const id=++renderId;privateSide=null;selected=[];pickedAction=null;handlers={};await load();if(id!==renderId)return;route=location.hash.slice(1)||'home';const [page,arg]=route.split('/');$$('[data-nav]').forEach(a=>a.classList.toggle('active',a.dataset.nav===(page==='match'?'matches':page)));if(page==='match'){const data=await api('/matches/'+encodeURIComponent(arg));if(id!==renderId)return;match=data;renderMatch();return}match=null;({home,teams:listTeams,players:()=>listPlayers(arg),referees:listRefs,transfers:listTransfers,data:dataPage,matches:listMatches,new:newMatch}[page]??home)()}
+// Commit 07: a preferência é local ao navegador, não faz parte da campanha.
+const sidebarPreference='tiki-taktiks.sidebar-collapsed';
+function setSidebarCollapsed(collapsed,persist=true){
+  const sidebar=$('#sidebar'),toggle=$('#menu-toggle');
+  if(collapsed&&sidebar.contains(document.activeElement))toggle.focus();
+  document.body.classList.toggle('sidebar-collapsed',collapsed);
+  sidebar.hidden=collapsed;
+  toggle.setAttribute('aria-expanded',String(!collapsed));
+  toggle.querySelector('span').textContent=collapsed?'Mostrar menu':'Ocultar menu';
+  if(persist){try{localStorage.setItem(sidebarPreference,collapsed?'1':'0')}catch{ /* navegação privada ou armazenamento indisponível */ }}
+}
+function initSidebar(){
+  let collapsed=false;
+  try{collapsed=localStorage.getItem(sidebarPreference)==='1'}catch{ /* padrão: aberto */ }
+  setSidebarCollapsed(collapsed,false);
+  $('#menu-toggle').addEventListener('click',()=>setSidebarCollapsed(!document.body.classList.contains('sidebar-collapsed')));
+}
+initSidebar();
 window.addEventListener('hashchange',()=>{notice('');refresh().catch(e=>notice(e.message,true))});$('#refresh').onclick=()=>run(refresh);refresh().catch(e=>notice(e.message,true));

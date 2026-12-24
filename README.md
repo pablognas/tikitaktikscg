@@ -1,4 +1,4 @@
-# Tiki-Taktiks Card Game — Interface / API v0.9.0-dev.06
+# Tiki-Taktiks Card Game — Interface / API v0.9.0-dev.07
 
 **Protótipo de PLAYTEST.** Motor de edição e motor de partidas independentes, coordenados pela API global. Não altera os documentos do projeto nem importa automaticamente regras da gestão de 1872 ou do Futebol XL posicional.
 
@@ -388,3 +388,12 @@ Suíte completa: 49 testes aprovados (47 de API e 2 de interface). A execução 
 - Utiliza exclusivamente as escalações efetivas e o snapshot de atletas armazenados no início da partida (`lineups` e `initial_players`), nunca a escalação padrão atual nem as zonas de jogo. Preserva o goleiro inicial mesmo que substituído, o banco original e os nomes/posições históricos. Atletas não relacionados não são listados; não expõe mãos, ordem do deck ou escolhas pendentes.
 - Em rascunhos ou cancelamentos antes do início, `lineups` é `null`: não houve escalação efetiva. Partidas antigas com snapshots existentes passam a mostrar a nova seção ao consultar/exportar; não se reescrevem eventos ou registros nem arquivos já baixados. Não há migração de banco, mudança no motor ou alteração de regra esportiva.
 - Exemplos TXT/JSON gerados pelo motor nesta versão em `examples/` (dados fictícios). Validação: 52 testes da suíte (49 anteriores + 3 de backend) aprovados, mais 1 novo teste Chromium aprovado separadamente, total de 53 testes. O teste web usa ponte com TestClient e a API real.
+
+
+## v0.9.0-dev.07 — Commit 07: menu lateral recolhível
+
+- O botão **Ocultar menu** no cabeçalho recolhe completamente a barra lateral e libera sua coluna para o conteúdo. **Mostrar menu** restaura a barra. Disponível em todas as páginas, inclusive partidas; funciona por teclado e em telas estreitas.
+- A preferência é gravada no `localStorage` da origem do navegador; o padrão é menu aberto. Se o armazenamento estiver bloqueado, a alternância ainda funciona na sessão atual. A preferência não integra os backups da campanha.
+- Alternar o menu não atualiza a página, não envia requisições à API e não altera a seleção de cartas, os eventos, o estado privado ou as condições da partida.
+- Sem migração ou mudança de regra. A horizontalização interna da mesa é reservada ao Commit 08.
+- Teste opcional: `python -m pytest tests/test_sidebar_ui.py -q` com Playwright e Chromium. No ambiente de desenvolvimento, a navegação HTTP é bloqueada: o teste usa ponte para a API real e simulação síncrona do armazenamento local para verificar gravação e restauração da preferência.
