@@ -690,4 +690,58 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(self.call('GET','/data/export')['data'],before)
         self.assertEqual(self.state(m),m)
 
+    def test_report_initial_lineups_from_preparation_and_preserved_after_substitution(self):
+        self.seed(n=8); m=self.draft(new_flow=True)
+        ids=self.ids['home']; lineup={'goalkeeper':ids[1],'outfield':[ids[0],*ids[2:8]],'reserves':[ids[-1]]}
+        m=self.call('PUT',f'/matches/{m["id"]}/prepare/home?version={m["version"]}',{'lineup':lineup,'conditions':{}})
+        m=self.start(m); url=f'/matches/{m["id"]}/export'
+        data=self.call('GET',url+'?format=json'); ls=data['lineups']; home=ls['home']
+        self.assertEqual(home['goalkeeper'],{'id':ids[1],'name':'home-1','position':'ATA'})
+        self.assertEqual([p['id'] for p in home['outfield']],lineup['outfield'])
+        self.assertEqual([p['id'] for p in home['reserves']],lineup['reserves'])
+        self.assertEqual(ls['away']['goalkeeper']['id'],self.ids['away'][0])
+        self.assertNotIn(ids[8],{p['id'] for p in [home['goalkeeper'],*home['outfield'],*home['reserves']]})
+        self.assertEqual(m['initial_lineups'],ls)
+        self.assertEqual(self.state(m,'away')['initial_lineups'],ls)
+        self.assertEqual(self.state(m,'home')['initial_lineups'],ls)
+        self.assertNotIn('deck',str(ls)); self.assertNotIn('condition',str(ls))
+        text=self.c.get(url+'?format=txt').text
+        self.assertLess(text.index('ESCALAÇÕES INICIAIS'),text.index('EVENTOS (ordem de registro)'))
+        self.assertIn('Goleiro: home-1 (ATA)',text); self.assertIn('home-0 (GOL)',text)
+        m=self.cmd(m,'home','substitute',{'out':ids[1],'in':ids[-1]})
+        self.assertEqual(m['sides']['home']['goalkeeper'],ids[-1])
+        self.assertEqual(m['initial_lineups'],ls)
+        self.assertEqual(self.call('GET',url+'?format=json')['lineups'],ls)
+        self.assertTrue(any(e['type']=='substitution' for e in m['events']))
+        for _ in range(200):
+            if m['status']=='finished': break
+            m=self.step(m)
+        self.assertEqual(m['status'],'finished')
+        self.call('PATCH',f'/players/{ids[1]}',{'name':'Renamed','position':'DEF'})
+        self.call('POST',f'/players/{ids[1]}/transfer',{'to_team_id':None,'reason':'Teste'})
+        self.call('DELETE',f'/players/{ids[1]}')
+        self.assertEqual(self.call('GET',url+'?format=json')['lineups'],ls)
+        self.assertIn('Goleiro: home-1 (ATA)',self.c.get(url+'?format=txt').text)
+
+    def test_report_lineups_before_start_and_cancelled_before_start(self):
+        self.seed(); m=self.draft(new_flow=True); url=f'/matches/{m["id"]}/export'
+        for status in ('draft','cancelled'):
+            if status=='cancelled':
+                m=self.call('POST',f'/matches/{m["id"]}/cancel',{'version':m['version'],'reason':'Teste'})
+            self.assertIsNone(m['initial_lineups'])
+            self.assertIsNone(self.call('GET',url+'?format=json')['lineups'])
+            self.assertIn('Escalação inicial efetiva indisponível',self.c.get(url+'?format=txt').text)
+
+    def test_report_lineups_without_reserves_and_read_only_legacy_snapshot(self):
+        self.seed(n=6); m=self.draft()
+        ids=self.ids['away']; lineup={'goalkeeper':ids[0],'outfield':ids[1:7],'reserves':[]}
+        m=self.call('PUT',f'/matches/{m["id"]}/prepare/away?version={m["version"]}',{'lineup':lineup,'conditions':{}})
+        m=self.start(m); url=f'/matches/{m["id"]}/export'
+        before=self.call('GET','/data/export')['data']
+        self.assertEqual(self.call('GET',url+'?format=json')['lineups']['away']['reserves'],[])
+        self.assertIn('Nenhum reserva.',self.c.get(url+'?format=txt').text)
+        self.assertEqual(self.call('GET','/data/export')['data'],before)
+        m=self.call('POST',f'/matches/{m["id"]}/cancel',{'version':m['version'],'reason':'Teste'})
+        self.assertEqual(self.call('GET',url+'?format=json')['lineups'],m['initial_lineups'])
+
 if __name__=='__main__': unittest.main()

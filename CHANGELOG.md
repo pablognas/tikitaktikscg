@@ -1,5 +1,12 @@
 # Changelog — desenvolvimento v0.9
 
+## v0.9.0-dev.06 — feat/report-lineups
+
+- Escalações iniciais nas súmulas TXT, JSON e web: goleiro, linha e reservas, com nomes e posições históricas.
+- Usa snapshots existentes, preserva a escalação após substituições, exclusões e transferências; não expõe ordem do deck.
+- Sem migração ou alteração do motor; rascunhos e cancelamentos pré-jogo não possuem escalação efetiva.
+- 53 testes aprovados em duas execuções (52 da suíte e 1 novo teste Chromium).
+
 ## v0.9.0-dev.05 — feat/interactive-lineup
 
 - Listas dinâmicas de titulares, reservas e não relacionados nas duas telas de escalação.

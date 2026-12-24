@@ -54,3 +54,10 @@ th.lineup-stat small{color:var(--muted);font-size:.62rem;font-weight:400;letter-
 .lineup-drag:active{cursor:grabbing}
 .lineup-drop-target .lineup-list-head{background:#35533d;outline:2px dashed var(--accent);outline-offset:-3px}
 #line-count.lineup-invalid{border-color:#8c6840;color:var(--gold)}
+
+/* Commit 06 — escalação histórica da súmula */
+.report-lineups{border:1px solid var(--line);border-radius:8px;padding:10px;margin:10px 0 14px;background:var(--panel2)}
+.report-lineups summary{cursor:pointer;color:var(--accent);font-weight:650}
+.report-lineup-teams{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:12px}
+.report-lineup-teams section{min-width:0;overflow-wrap:anywhere}.report-lineup-teams h3{margin:0 0 2px;font-size:1rem}.report-lineup-teams h4{margin:12px 0 4px;font-size:.85rem;color:var(--muted)}
+.report-lineup-teams ul{list-style:none;padding:0;margin:4px 0}.report-lineup-teams li{font-size:.85rem;padding:3px 0}.report-keeper{font-size:.85rem;border-left:2px solid var(--accent);padding-left:6px}

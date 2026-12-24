@@ -174,3 +174,39 @@ class LineupUiTests(unittest.TestCase):
                 self.assertEqual(api.get('/players/'+players['Terry']['id']).json()['condition'],known)
                 page.wait_for_function("()=>!document.body.hasAttribute('aria-busy')")
                 self.assertFalse(errors,errors); browser.close()
+
+    def test_initial_lineups_in_match_timeline(self):
+        with tempfile.TemporaryDirectory() as tmp, TestClient(create_app(Path(tmp)/'test.db')) as api:
+            def post(url,data):
+                r=api.post(url,json=data); self.assertEqual(r.status_code,201,r.text); return r.json()
+            teams=[]; ids=[]
+            for name in ('Clarendon FC','Stoneford AC'):
+                t=post('/teams',{'name':name,'country':'Englaland'}); teams.append(t['id'])
+                players=[post('/players',{'name':f'{name} {i}','team_id':t['id'],'position':'GOL' if i==0 else 'DEF','defense':75,'ctrl':80,'atk':80,'condition':{'energy':0,'injury':0,'risk':0}})['id'] for i in range(8)]
+                ids.append(players)
+                self.assertEqual(api.put(f'/teams/{t["id"]}/default-lineup',json={'goalkeeper':players[0],'outfield':players[1:7],'reserves':players[7:]}).status_code,200)
+            ref=post('/referees',{'name':'William Ling','red':1,'yellow':3,'foul':5})
+            m=post('/matches',{'home':teams[0],'away':teams[1],'referee_id':ref['id'],'minutes':[0,9,18,27,36,45,54,63,72,81],'first_possession':'home','second_half_possession':'away','reserve_limit':5,'sub_limit':5})
+            r=api.post(f'/matches/{m["id"]}/start',json={'version':m['version']}); self.assertEqual(r.status_code,200,r.text); m=r.json()
+            r=api.post(f'/matches/{m["id"]}/commands',json={'version':m['version'],'side':'home','action':'substitute','data':{'out':ids[0][0],'in':ids[0][7]}}); self.assertEqual(r.status_code,200,r.text); m=r.json()
+            with sync_playwright() as pw:
+                browser=pw.chromium.launch(executable_path=CHROMIUM,headless=True,args=['--no-sandbox'])
+                page=browser.new_page(viewport={'width':1440,'height':1000}); errors=[]; page.on('pageerror',lambda exc:errors.append(str(exc)))
+                def bridge(method,path,body):
+                    res=api.request(method,path,content=body,headers={'content-type':'application/json'}); return {'status':res.status_code,'body':res.text}
+                page.expose_function('testApi',bridge)
+                page.evaluate("()=>{window.fetch=async(path,options={})=>{const r=await window.testApi(options.method||'GET',path,options.body||null);return new Response(r.body,{status:r.status,headers:{'Content-Type':'application/json'}})};}")
+                page.evaluate('(id)=>location.hash="match/"+id',m['id'])
+                html=re.sub(r'<link[^>]+>|<script[^>]+></script>','',(ROOT/'web/index.html').read_text())
+                page.set_content(html); page.add_style_tag(content=(ROOT/'web/style.css').read_text()); page.add_script_tag(content=(ROOT/'web/app.js').read_text())
+                section=page.locator('.report-lineups'); section.wait_for(); section.locator('summary').click()
+                self.assertEqual(section.locator('h3').all_text_contents(),['Clarendon FC','Stoneford AC'])
+                self.assertIn('Clarendon FC 0',section.locator('.report-keeper').first.inner_text())
+                self.assertIn('Clarendon FC 7',section.locator('ul[aria-label="Reservas"]').first.inner_text())
+                self.assertIn('Clarendon FC 7',page.locator('.keeper-zone').last.inner_text())
+                self.assertIn('Substituição',page.locator('.timeline').inner_text())
+                if os.environ.get('TIKI_UI_REPORT_SCREENSHOT'):
+                    page.screenshot(path=os.environ['TIKI_UI_REPORT_SCREENSHOT'],full_page=True)
+                r=api.post(f'/matches/{m["id"]}/cancel',json={'version':m['version'],'reason':'Teste'}); self.assertEqual(r.status_code,200,r.text)
+                page.locator('#refresh').click(); page.wait_for_selector('.report-lineups[open]'); self.assertIn('Clarendon FC 0',section.locator('.report-keeper').first.inner_text())
+                self.assertFalse(errors,errors); browser.close()

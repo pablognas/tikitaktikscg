@@ -1,4 +1,4 @@
-# Tiki-Taktiks Card Game — Interface / API v0.9.0-dev.05
+# Tiki-Taktiks Card Game — Interface / API v0.9.0-dev.06
 
 **Protótipo de PLAYTEST.** Motor de edição e motor de partidas independentes, coordenados pela API global. Não altera os documentos do projeto nem importa automaticamente regras da gestão de 1872 ou do Futebol XL posicional.
 
@@ -379,3 +379,12 @@ Em **Partidas e histórico**, o botão **Excluir** aparece ao lado de **Abrir** 
 **Validação:** testes de interface Chromium via TestClient (API real) cobrem dropdown, movimentação por arrastar, listas vazias, contadores, troca explícita de goleiro, limites, cancelamento, persistência e condições físicas. O teste anterior de atributos passa a verificar a ordenação dentro de cada grupo, em vez da tabela única. Sintaxe JavaScript verificada com `node --check web/app.js`.
 
 Suíte completa: 49 testes aprovados (47 de API e 2 de interface). A execução completa registrou um aviso de encerramento do Playwright depois das asserções; os dois testes de interface foram repetidos após aguardar o término das operações assíncronas e passaram sem esse aviso.
+
+
+## v0.9.0-dev.06 — Commit 06: escalação na súmula
+
+- A súmula TXT contém a seção `ESCALAÇÕES INICIAIS` antes dos eventos, separando mandante e visitante, goleiro escalado, titulares de linha e reservas; indica posição original e quantidade de relacionados. A súmula JSON inclui `lineups.home` e `lineups.away`, cada um com `goalkeeper` (objeto), `outfield` e `reserves` (listas). Cada atleta tem `id`, `name` e `position`.
+- A API de visualização da partida expõe a mesma informação em `initial_lineups`. Na súmula web, a seção é recolhível, inicialmente fechada durante a partida e aberta após o encerramento ou cancelamento de uma partida iniciada.
+- Utiliza exclusivamente as escalações efetivas e o snapshot de atletas armazenados no início da partida (`lineups` e `initial_players`), nunca a escalação padrão atual nem as zonas de jogo. Preserva o goleiro inicial mesmo que substituído, o banco original e os nomes/posições históricos. Atletas não relacionados não são listados; não expõe mãos, ordem do deck ou escolhas pendentes.
+- Em rascunhos ou cancelamentos antes do início, `lineups` é `null`: não houve escalação efetiva. Partidas antigas com snapshots existentes passam a mostrar a nova seção ao consultar/exportar; não se reescrevem eventos ou registros nem arquivos já baixados. Não há migração de banco, mudança no motor ou alteração de regra esportiva.
+- Exemplos TXT/JSON gerados pelo motor nesta versão em `examples/` (dados fictícios). Validação: 52 testes da suíte (49 anteriores + 3 de backend) aprovados, mais 1 novo teste Chromium aprovado separadamente, total de 53 testes. O teste web usa ponte com TestClient e a API real.

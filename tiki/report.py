@@ -26,6 +26,26 @@ def sporting_events(state):
     return events
 
 
+def initial_lineups(state):
+    """Escalação efetiva congelada no início; nunca consultar o elenco atual.
+
+    Não revela a ordem do deck, mão, condições ou escolhas pendentes.
+    Rascunhos e cancelamentos pré-jogo não têm escalação efetiva.
+    """
+    if 'lineups' not in state or 'initial_players' not in state:
+        return None
+    players = state['initial_players']
+    def entry(pid):
+        p = players[pid]
+        return {'id': pid, 'name': p['name'], 'position': p['position']}
+    return {
+        side: {'goalkeeper': entry(ls['goalkeeper']),
+               'outfield': [entry(pid) for pid in ls['outfield']],
+               'reserves': [entry(pid) for pid in ls['reserves']]}
+        for side in ('home', 'away') for ls in [state['lineups'][side]]
+    }
+
+
 def build(mid, state, version, names):
     players = {pid: {'name': p['name'], 'team_id':p.get('team_id')}
                for pid,p in state.get('players', {}).items()}
@@ -38,6 +58,7 @@ def build(mid, state, version, names):
         'cancel_reason':state.get('cancel_reason'), 'players':players,
         'duel_rules_version':state.get('duel_rules_version',1),'timeline_version':state.get('timeline_version',1),'flow_version':state.get('flow_version',1),
         'penalty_grid':{'rows':4,'cols':state.get('penalty_grid_cols',8)},
+        'lineups':initial_lineups(state),
         'events':sporting_events(state),
     }
 
@@ -79,6 +100,21 @@ def as_text(report):
            f"Placar de mesa: {scoreline(report['score'])}",
            f"Placar oficial: {scoreline(report['official_score'])}"]
     if report['cancel_reason']: lines.append('Motivo de cancelamento: '+report['cancel_reason'])
+    lines+=['','ESCALAÇÕES INICIAIS']
+    if report.get('lineups') is None:
+        lines.append('Escalação inicial efetiva indisponível (partida não iniciada ou registro sem snapshot).')
+    else:
+        for side in ('home','away'):
+            ls=report['lineups'][side]
+            def player_line(p): return f"{p['name']} ({p['position']})"
+            lines.extend(['', f"{teams[side]['name']} — {'Mandante' if side=='home' else 'Visitante'}",
+                          f"Titulares ({1+len(ls['outfield'])}):",
+                          '  Goleiro: '+player_line(ls['goalkeeper']),
+                          '  Linha:'])
+            lines.extend('    - '+player_line(p) for p in ls['outfield'])
+            lines.append(f"Reservas ({len(ls['reserves'])}):")
+            lines.extend('  - '+player_line(p) for p in ls['reserves'])
+            if not ls['reserves']: lines.append('  Nenhum reserva.')
     lines+=['','EVENTOS (ordem de registro)']
     for e in report['events']:
         lines.append(f"{e['minute']:02d}' | R{e['round']:02d} | #{e['seq']:03d} | {LABELS.get(e['type'],e['type'])} — {details(e)}")
