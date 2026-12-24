@@ -1,4 +1,4 @@
-# Tiki-Taktiks Card Game — Interface / API v0.9.0-dev.04
+# Tiki-Taktiks Card Game — Interface / API v0.9.0-dev.05
 
 **Protótipo de PLAYTEST.** Motor de edição e motor de partidas independentes, coordenados pela API global. Não altera os documentos do projeto nem importa automaticamente regras da gestão de 1872 ou do Futebol XL posicional.
 
@@ -365,3 +365,17 @@ Em **Partidas e histórico**, o botão **Excluir** aparece ao lado de **Abrir** 
 - Não altera a composição, ordem, regras, validações da API, esquema SQLite nem estados das partidas. O cálculo na interface é apenas uma prévia visual; a resolução continua no motor de partidas. Alterações de condições na preparação não modificam o cadastro. A escalação dinâmica em três listas fica para o Commit 05; a horizontalização geral fica para o Commit 08.
 
 **Validação:** 47 testes de regressão da API e um novo teste automatizado de interface no Chromium (48 testes aprovados neste ambiente). O teste de interface usa a API real via TestClient, compara a prévia à função de cálculo do motor e verifica valores impressos, OVR ausente/zero/acima de 300, improvisação, Risco, condições inválidas/desconhecidas, persistência e preservação da ordem interna e do cadastro. Sintaxe JavaScript validada com `node --check web/app.js`. Para repetir o teste de interface, instale opcionalmente `playwright` e Chromium e execute `python -m pytest -q tests/test_lineup_ui.py` (se necessário, defina `TIKI_CHROMIUM` para o executável). Sem essas dependências, o teste de interface é ignorado; o restante da suíte não depende delas.
+
+
+## v0.9.0-dev.05 — Commit 05: escalação dinâmica
+
+- O editor de escalação padrão e o editor de preparação da partida possuem três listas: **Titulares**, **Reservas** e **Não relacionados**. Cada atleta aparece uma única vez, na lista correspondente à função selecionada. Dentro de cada lista a ordem segue a posição impressa GOL → DEF → MEI → ATA e o nome.
+- O dropdown permite escolher Goleiro, Titular de linha, Reserva ou Não relacionado. Mover o atleta atualiza imediatamente a lista, os contadores e a prévia de atributos, sem perder os valores físicos digitados.
+- Opcionalmente, arraste pela alça ⠿ à esquerda do nome até o cabeçalho da lista de destino (inclusive listas vazias). Arrastar para Titulares atribui a função de linha, exceto quando o jogador já está nessa lista, caso em que não altera a função. A escolha de goleiro é explícita pelo dropdown; não há troca automática de goleiro. O dropdown permanece como alternativa para teclado e dispositivos sem arrastar e soltar.
+- O contador informa quantidades e inconsistências: exatamente um goleiro, de seis a dez titulares de linha e o limite de reservas (cinco na escalação padrão ou o limite definido para a partida). Estados temporariamente inválidos são permitidos durante a edição, mas não podem ser salvos. A API continua validando a escalação.
+- Salvar conserva a ordem interna anterior dos atletas que mantiveram a função. Cancelar descarta as alterações locais. A preparação não altera a escalação padrão ou as condições físicas do cadastro.
+- Preserva os atributos impressos e ajustados do Commit 04. Não altera regras, motor de partidas, esquema SQLite, formato de importação/exportação ou súmulas. As três listas são dispostas verticalmente para manter os atributos e os campos E/L/R legíveis. A horizontalização da mesa será tratada separadamente no Commit 08.
+
+**Validação:** testes de interface Chromium via TestClient (API real) cobrem dropdown, movimentação por arrastar, listas vazias, contadores, troca explícita de goleiro, limites, cancelamento, persistência e condições físicas. O teste anterior de atributos passa a verificar a ordenação dentro de cada grupo, em vez da tabela única. Sintaxe JavaScript verificada com `node --check web/app.js`.
+
+Suíte completa: 49 testes aprovados (47 de API e 2 de interface). A execução completa registrou um aviso de encerramento do Playwright depois das asserções; os dois testes de interface foram repetidos após aguardar o término das operações assíncronas e passaram sem esse aviso.

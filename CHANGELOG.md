@@ -1,5 +1,14 @@
 # Changelog — desenvolvimento v0.9
 
+## v0.9.0-dev.05 — feat/interactive-lineup
+
+- Listas dinâmicas de titulares, reservas e não relacionados nas duas telas de escalação.
+- Dropdown e arrastar e soltar pelo cabeçalho; atribuição explícita da função de goleiro.
+- Contadores, avisos de quantidades inválidas e preservação dos atributos e condições durante movimentações.
+- Preserva ordenação por posição dentro das listas e ordem interna das escalações salvas.
+- Sem migração, alterações no motor ou antecipação de outros commits.
+- 49 testes aprovados (48 de referência + 1 novo teste Chromium); teste anterior adaptado à ordenação por grupo.
+
 ## v0.9.0-dev.04 — feat/lineup-player-attributes
 
 - Colunas de DEF, CTRL, ATK e OVR na escalação padrão e preparação, com prévia ajustada em tempo real e condições E/L/R no resumo.

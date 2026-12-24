@@ -61,7 +61,9 @@ class LineupUiTests(unittest.TestCase):
                 self.assertEqual(stats(unknown),['65','75','80','—'])
                 self.assertEqual(stats(bench)[-1],'0')
                 self.assertEqual(adjusted(g),[])
-                self.assertEqual(page.locator('#modal-form tbody tr td:first-child strong').all_text_contents(),['Adão','Pickford','Cole','Terry','Gerrard','Lampard','Hunt','Rooney','Walcott'])
+                self.assertEqual(page.locator('[data-lineup-group=starters] tbody tr td:first-child strong').all_text_contents(),['Adão','Pickford','Cole','Terry','Gerrard','Lampard','Rooney'])
+                self.assertEqual(page.locator('[data-lineup-group=reserves] tbody tr td:first-child strong').all_text_contents(),['Walcott'])
+                self.assertEqual(page.locator('[data-lineup-group=out] tbody tr td:first-child strong').all_text_contents(),['Hunt'])
                 page.get_by_role('button',name='Salvar',exact=True).click(); page.wait_for_selector('#modal',state='hidden')
                 self.assertEqual(api.get('/teams/'+t['id']).json()['default_lineup'],lineup)
                 page.evaluate('(id)=>location.hash="match/"+id',m['id']); page.get_by_role('button',name='Editar escalação e condições').first.wait_for()
@@ -97,4 +99,78 @@ class LineupUiTests(unittest.TestCase):
                 page.get_by_role('button',name='Editar escalação e condições').first.wait_for()
                 page.locator('.lineup-summary tr').filter(has_text='Terry').locator('[data-adjusted]').first.wait_for()
                 self.assertEqual(page.locator('.lineup-summary tr').filter(has_text='Terry').locator('[data-adjusted]').all_text_contents(),['49','59','64'])
+                page.wait_for_function("()=>!document.body.hasAttribute('aria-busy')")
+                self.assertFalse(errors,errors); browser.close()
+
+    def test_dynamic_groups_dropdown_drag_validation_and_cancel(self):
+        with tempfile.TemporaryDirectory() as tmp, TestClient(create_app(Path(tmp)/'test.db')) as api:
+            def post(url,data):
+                r=api.post(url,json=data); self.assertEqual(r.status_code,201,r.text); return r.json()
+            t=post('/teams',{'name':'Clarendon FC','country':'Englaland'})
+            away=post('/teams',{'name':'Stoneford AC','country':'Englaland'})
+            known={'energy':2,'injury':1,'risk':0}
+            players={name:post('/players',{'name':name,'position':pos,'team_id':t['id'],'defense':80,'ctrl':75,'atk':70,'ovr':225,'condition':known}) for name,pos in [('Rooney','ATA'),('Gerrard','MEI'),('Pickford','GOL'),('Terry','DEF'),('Adão','GOL'),('Cole','DEF'),('Hunt','ATA'),('Lampard','MEI'),('Walcott','ATA')]}
+            ids=lambda names:[players[n]['id'] for n in names]
+            lineup={'goalkeeper':players['Pickford']['id'],'outfield':ids(['Rooney','Terry','Cole','Gerrard','Lampard','Hunt']),'reserves':ids(['Adão'])}
+            self.assertEqual(api.put('/teams/'+t['id']+'/default-lineup',json=lineup).status_code,200)
+            ref=post('/referees',{'name':'William Ling','red':1,'yellow':3,'foul':5})
+            m=post('/matches',{'home':t['id'],'away':away['id'],'referee_id':ref['id'],'minutes':[0,9,18,27,36,45,54,63,72,81],'first_possession':'home','second_half_possession':'away','reserve_limit':1,'sub_limit':5})
+            with sync_playwright() as pw:
+                browser=pw.chromium.launch(executable_path=CHROMIUM,headless=True,args=['--no-sandbox'])
+                page=browser.new_page(viewport={'width':1440,'height':1100}); errors=[]; page.on('pageerror',lambda exc:errors.append(str(exc)))
+                def bridge(method,path,body):
+                    res=api.request(method,path,content=body,headers={'content-type':'application/json'}); return {'status':res.status_code,'body':res.text}
+                page.expose_function('testApi',bridge)
+                page.evaluate("()=>{window.fetch=async(path,options={})=>{const r=await window.testApi(options.method||'GET',path,options.body||null);return new Response(r.body,{status:r.status,headers:{'Content-Type':'application/json'}})};}")
+                page.evaluate('()=>location.hash="teams"')
+                html=re.sub(r'<link[^>]+>|<script[^>]+></script>','',(ROOT/'web/index.html').read_text())
+                page.set_content(html); page.add_style_tag(content=(ROOT/'web/style.css').read_text()); page.add_script_tag(content=(ROOT/'web/app.js').read_text())
+                page.get_by_role('button',name='Escalação',exact=True).first.wait_for()
+                open_default=lambda:page.locator('tbody tr').filter(has_text='Clarendon FC').get_by_role('button',name='Escalação',exact=True).click()
+                open_default()
+                group=lambda g:page.locator(f'[data-lineup-group="{g}"]')
+                row=lambda n:page.locator(f'#modal-form tr[data-pid="{players[n]["id"]}"]')
+                role=lambda n:row(n).locator('[data-role]')
+                names=lambda g:group(g).locator('tbody tr td:first-child strong').all_text_contents()
+                counts=lambda:[group(g).locator('[data-group-count]').inner_text() for g in ('starters','reserves','out')]
+                self.assertEqual(counts(),['7','1','1'])
+                self.assertEqual(names('starters'),['Pickford','Cole','Terry','Gerrard','Lampard','Hunt','Rooney'])
+                role('Adão').select_option('outfield'); self.assertEqual(names('starters')[0:2],['Adão','Pickford'])
+                self.assertEqual(counts(),['8','0','1']); self.assertTrue(group('reserves').locator('[data-group-empty]').is_visible())
+                # Drag to an empty group and verify the dropdown is synchronized.
+                row('Walcott').locator('.lineup-drag').drag_to(group('reserves').locator('header'))
+                self.assertEqual(role('Walcott').input_value(),'reserves'); self.assertEqual(counts(),['8','1','0'])
+                self.assertTrue(group('out').locator('[data-group-empty]').is_visible())
+                # Explicit goalkeeper assignment; temporarily invalid selections remain editable.
+                role('Adão').select_option('goalkeeper'); self.assertIn('Escolha exatamente 1 goleiro',page.locator('#line-count').inner_text())
+                page.get_by_role('button',name='Salvar',exact=True).click(); self.assertIn('Escolha exatamente um goleiro',page.locator('#modal-error').inner_text())
+                self.assertEqual(api.get('/teams/'+t['id']).json()['default_lineup'],lineup)
+                role('Pickford').select_option('outfield'); self.assertNotIn('Escolha exatamente 1 goleiro',page.locator('#line-count').inner_text())
+                row('Adão').locator('.lineup-drag').drag_to(group('starters').locator('header')); self.assertEqual(role('Adão').input_value(),'goalkeeper')
+                page.get_by_role('button',name='Cancelar',exact=True).click()
+                self.assertEqual(api.get('/teams/'+t['id']).json()['default_lineup'],lineup)
+                open_default(); self.assertEqual(counts(),['7','1','1'])
+                role('Adão').select_option('outfield'); role('Terry').select_option('reserves')
+                self.assertEqual(counts(),['7','1','1'])
+                page.get_by_role('button',name='Salvar',exact=True).click(); page.wait_for_selector('#modal',state='hidden')
+                expected={'goalkeeper':lineup['goalkeeper'],'outfield':ids(['Rooney','Cole','Gerrard','Lampard','Hunt','Adão']),'reserves':ids(['Terry'])}
+                self.assertEqual(api.get('/teams/'+t['id']).json()['default_lineup'],expected)
+                # Draft uses its own snapshot and reserve limit, not later default changes.
+                page.evaluate('(id)=>location.hash="match/"+id',m['id']); page.get_by_role('button',name='Editar escalação e condições').first.wait_for()
+                page.get_by_role('button',name='Editar escalação e condições').first.click()
+                self.assertEqual(counts(),['7','1','1'])
+                row('Terry').get_by_label('Terry energia').fill('3'); row('Terry').get_by_label('Terry lesão').fill('2')
+                role('Terry').select_option('reserves'); self.assertEqual(counts(),['6','2','1'])
+                self.assertIn('Limite de 1 reservas excedido',page.locator('#line-count').inner_text())
+                row('Adão').locator('.lineup-drag').drag_to(group('starters').locator('header'))
+                self.assertEqual(role('Adão').input_value(),'outfield'); self.assertEqual(row('Adão').locator('[data-adjusted]').all_text_contents(),['61','56','51'])
+                self.assertEqual(row('Terry').get_by_label('Terry energia').input_value(),'3'); self.assertEqual(row('Terry').locator('[data-adjusted]').all_text_contents(),['64','59','54'])
+                self.assertEqual(counts(),['7','1','1']); self.assertEqual(names('starters')[0:2],['Adão','Pickford'])
+                if os.environ.get('TIKI_UI_DYNAMIC_SCREENSHOT'):
+                    page.set_viewport_size({'width':1440,'height':1400}); page.screenshot(path=os.environ['TIKI_UI_DYNAMIC_SCREENSHOT'])
+                page.get_by_role('button',name='Salvar',exact=True).click(); page.wait_for_selector('#modal',state='hidden')
+                prep=api.get('/matches/'+m['id']).json()['preparation']['home']
+                self.assertEqual(prep['lineup'],expected); self.assertEqual(prep['conditions'][players['Terry']['id']],{'energy':3,'injury':2,'risk':0})
+                self.assertEqual(api.get('/players/'+players['Terry']['id']).json()['condition'],known)
+                page.wait_for_function("()=>!document.body.hasAttribute('aria-busy')")
                 self.assertFalse(errors,errors); browser.close()

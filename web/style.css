@@ -34,3 +34,23 @@ dialog:has(.lineup-table){width:min(1120px,calc(100vw - 24px))}
 th.lineup-stat small{color:var(--muted);font-size:.62rem;font-weight:400;letter-spacing:0;text-transform:none}
 .lineup-summary .lineup-group th{background:var(--panel2);color:var(--muted);padding:7px 6px}
 .lineup-summary td:first-child{overflow-wrap:anywhere;min-width:90px}
+
+/* Commit 05: três listas editáveis, com a mesma linha DOM ao trocar de função. */
+.lineup-lists{display:grid;gap:12px;margin:14px 0}
+.lineup-list{border:1px solid var(--line);border-radius:10px;overflow:hidden;--list-accent:var(--muted)}
+.lineup-list[data-lineup-group="starters"]{--list-accent:var(--green)}
+.lineup-list[data-lineup-group="reserves"]{--list-accent:var(--gold)}
+.lineup-list-head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;background:var(--panel2);padding:10px 12px;border-left:3px solid var(--list-accent)}
+.lineup-list-head h3{margin:0;display:flex;gap:8px;align-items:center;color:var(--list-accent)}
+.lineup-badge{border:1px solid var(--line);border-radius:7px;padding:2px 7px;color:var(--ink);font-size:.8rem;font-variant-numeric:tabular-nums;background:var(--bg)}
+.lineup-list .lineup-empty{padding:10px 12px;margin:0}
+.lineup-list table{table-layout:fixed;min-width:530px}
+.lineup-list:has(input[type=number]) table{min-width:760px}
+.lineup-list th:first-child{width:27%}.lineup-list th:nth-child(6){width:22%}
+.lineup-list:has(input[type=number]) th:first-child{width:23%}.lineup-list:has(input[type=number]) th:nth-child(6){width:20%}
+.lineup-list input{width:100%;min-width:0}.lineup-list select{min-width:0;width:100%}
+.lineup-player-name{display:flex;align-items:center;gap:7px;overflow-wrap:anywhere}
+.lineup-drag{cursor:grab;color:var(--muted);font-size:1.3rem;line-height:1;padding:5px;user-select:none;flex:none}
+.lineup-drag:active{cursor:grabbing}
+.lineup-drop-target .lineup-list-head{background:#35533d;outline:2px dashed var(--accent);outline-offset:-3px}
+#line-count.lineup-invalid{border-color:#8c6840;color:var(--gold)}
