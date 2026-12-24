@@ -1,4 +1,4 @@
-# Tiki-Taktiks Card Game — Interface / API v0.9.0-dev.07
+# Tiki-Taktiks Card Game — Interface / API v0.9.0-dev.08
 
 **Protótipo de PLAYTEST.** Motor de edição e motor de partidas independentes, coordenados pela API global. Não altera os documentos do projeto nem importa automaticamente regras da gestão de 1872 ou do Futebol XL posicional.
 
@@ -397,3 +397,12 @@ Suíte completa: 49 testes aprovados (47 de API e 2 de interface). A execução 
 - Alternar o menu não atualiza a página, não envia requisições à API e não altera a seleção de cartas, os eventos, o estado privado ou as condições da partida.
 - Sem migração ou mudança de regra. A horizontalização interna da mesa é reservada ao Commit 08.
 - Teste opcional: `python -m pytest tests/test_sidebar_ui.py -q` com Playwright e Chromium. No ambiente de desenvolvimento, a navegação HTTP é bloqueada: o teste usa ponte para a API real e simulação síncrona do armazenamento local para verificar gravação e restauração da preferência.
+
+
+## v0.9.0-dev.08 — Commit 08: horizontalização da mesa
+
+- A mesa em andamento ocupa toda a largura disponível. As duas equipes ficam lado a lado, cada uma com os contadores de deck, descarte e mão, goleiro (DEF impressa e ajustada) e jogador ativo. Placar e minutos-base no topo; mão, ações e substituição abaixo; súmula em coluna independente à direita. O menu recolhível do Commit 07 continua disponível.
+- A súmula possui rolagem própria no modo desktop (viewport a partir de 1100 × 700); as escalações iniciais ficam dentro dessa área. O estado da expansão é preservado durante escolhas locais. A mesa permite rolagem normal quando necessário em telas menores, zoom elevado ou conteúdo excepcionalmente longo, evitando cortar comandos.
+- A mão e a pilha de descarte durante reorganizações são paginadas em grupos de quatro cartas; as escolhas permanecem selecionadas ao navegar entre páginas. A passagem de controle continua ocultando as mãos. Os mapas de pênalti ficam junto da mão, com a cobertura do goleiro adversário disponível. A consulta de reservas e goleiro abre uma janela de leitura, preservando a seleção.
+- Não há migração de banco, mudanças de regras, eventos exportados ou estados esportivos. Apenas interface, documentação e versão informativa da API/exportação foram alteradas.
+- Validação: 55 testes aprovados em quatro execuções separadas (50 backend, 3 de escalação/súmula, 1 do menu e 1 novo de layout). O novo teste utiliza Chromium com ponte para a API real (TestClient); verifica viewports de 1366 × 768 e 1920 × 1080, paginação e mapas de pênalti, menu aberto/recolhido, consulta de reservas, seleção persistente e fallback para 390 px. Para repetir: `python -m unittest discover -s tests -p test_widescreen_ui.py` (Playwright e Chromium opcionais).

@@ -1,5 +1,12 @@
 # Changelog — desenvolvimento v0.9
 
+## v0.9.0-dev.08 — refactor/widescreen-match-layout
+
+- Mesa horizontal com equipes lado a lado, placar compacto, goleiros e atletas ativos, mão e ações abaixo, súmula independente à direita.
+- Mãos maiores paginadas de quatro em quatro, com seleção persistente; mapas de pênaltis e consulta de reservas disponíveis.
+- Desktop prioriza ausência de rolagem da página; fallback responsivo sem corte de conteúdo para telas menores ou conteúdo excepcional.
+- 55 testes aprovados em quatro execuções separadas, inclusive o novo teste Chromium com API real via ponte. Sem migração ou alteração esportiva.
+
 ## v0.9.0-dev.07 — feat/collapsible-sidebar
 
 - Botão Mostrar/Ocultar menu no cabeçalho, acessível por teclado e em telas estreitas.
