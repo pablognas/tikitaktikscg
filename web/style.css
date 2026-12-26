@@ -109,3 +109,6 @@ body.sidebar-collapsed{grid-template-columns:minmax(0,1fr)}
  .playing-view main{padding:6px 12px 8px}.playing-view .top{margin-bottom:3px}.playing-view .top .eyebrow{display:none}.playing-view .top h1{font-size:1.2rem}.playing-view .top button{padding:5px 8px}.playing-view .match-meta{margin-bottom:3px}.playing-view .rounds{margin:4px 0 5px}
  .playing-view .pitch{padding:5px;gap:6px}.team-field{padding:4px;gap:3px}.playing-view .active-player .athlete{padding:4px 5px}.playing-view .keeper-zone{gap:0}.playing-view .panel{padding:7px}.playing-view .hand-pages .actions button{padding:4px 7px}.playing-view .hand{margin:3px 0}.playing-view .panel p{margin:3px 0}.playing-view .hand-area.with-penalty{grid-template-columns:minmax(110px,18%) minmax(0,1fr)}
 }
+
+/* Commit 11: respeitar a ocultação do calendário adicional no formulário. */
+#extra-minutes[hidden]{display:none}

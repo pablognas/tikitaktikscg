@@ -4,6 +4,7 @@ from copy import deepcopy
 
 LABELS = {
     'kickoff':'Início da partida','second_half':'Início do segundo tempo',
+    'regulation_end':'Fim do tempo regulamentar','extra_time_start':'Início da prorrogação','extra_time_second_half':'Segundo tempo da prorrogação',
     'active_player':'Jogador ativo revelado','player_choices':'Escolha dos jogadores','duel':'Duelo','rough_play':'Jogo brusco',
     'risk':'Teste de Risco','penalty_awarded':'Pênalti marcado','yellow_card':'Cartão amarelo',
     'red_card':'Cartão vermelho','warning':'Advertência verbal','penalty':'Cobrança de pênalti',
@@ -59,6 +60,7 @@ def build(mid, state, version, names):
         'duel_rules_version':state.get('duel_rules_version',1),'timeline_version':state.get('timeline_version',1),'flow_version':state.get('flow_version',1),
         'keeper_rules_version':state.get('keeper_rules_version',1),
         'penalty_grid':{'rows':4,'cols':state.get('penalty_grid_cols',8)},
+        **({'extra_time_enabled':True,'extra_time_minutes':state['extra_time_minutes'],'regulation_score':state.get('regulation_score'),'extra_time_played':len(state['minutes'])==14} if state.get('extra_time_enabled') else {}),
         'lineups':initial_lineups(state),
         'events':sporting_events(state),
     }
@@ -78,6 +80,9 @@ def as_text(report):
         # Dados completos preservados no JSON; no TXT, IDs são traduzidos em nomes.
         kind=e['type']; d={k:v for k,v in e.items() if k not in ('seq','round','minute','type')}
         if kind=='kickoff' and d.get('method')=='random': return f"Sorteio da posse inicial: {names[d['possession']]}"
+        if kind=='regulation_end': return scoreline(d['score'])
+        if kind=='extra_time_start': return f"Sorteio da posse da prorrogação: {names[d['possession']]}"
+        if kind=='extra_time_second_half': return f"Posse: {names[d['possession']]}"
         if kind=='keeper_reassignment': return f"{names[d['side']]}: {names.get(d['player'],d['player'])} assume o gol após expulsão."
         if kind=='active_player': return f"{names[d['side']]}: {names.get(d['player'],d['player'])}"
         if kind=='player_choices':
@@ -102,6 +107,9 @@ def as_text(report):
            f"Estado: {report['status']}"+(' (registro parcial)' if not report['complete'] else ''),
            f"Placar de mesa: {scoreline(report['score'])}",
            f"Placar oficial: {scoreline(report['official_score'])}"]
+    if report.get('extra_time_enabled'):
+        lines.append('Prorrogação: '+('disputada / em disputa' if report['extra_time_played'] else 'prevista se empate'))
+        lines.append('Placar no tempo regulamentar: '+scoreline(report['regulation_score']))
     if report['cancel_reason']: lines.append('Motivo de cancelamento: '+report['cancel_reason'])
     lines+=['','ESCALAÇÕES INICIAIS']
     if report.get('lineups') is None:

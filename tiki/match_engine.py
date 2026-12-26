@@ -55,10 +55,21 @@ def eligible_active(s,side):
     z=side_zone(s,side)
     return z['hand']+([z['goalkeeper']] if s.get('keeper_rules_version',1)>=2 and z['goalkeeper'] is not None else [])
 
-def new_match(home,away,lineups,players,minutes,referee,second_half_possession,reserve_limit,sub_limit,first_possession='home',timeline_version=2,penalty_grid_cols=6,flow_version=2,duel_rules_version=2,keeper_rules_version=2):
+def extra_schedule(minutes,enabled,extra_minutes=None):
+    require(type(enabled) is bool,'Configuração de prorrogação inválida.')
+    if not enabled:
+        require(extra_minutes is None,'Minutos extras exigem prorrogação habilitada.')
+        return None
+    start=max(90,minutes[9]+5)
+    if extra_minutes is None: extra_minutes=[start,start+8,start+15,start+23]
+    require(isinstance(extra_minutes,list) and len(extra_minutes)==4 and all(type(x) is int for x in extra_minutes) and all(b-a>=5 for a,b in zip([minutes[9]]+extra_minutes,extra_minutes)), 'Informe quatro minutos-base da prorrogação, posteriores aos regulamentares, com intervalo mínimo de 5 minutos.')
+    return list(extra_minutes)
+
+def new_match(home,away,lineups,players,minutes,referee,second_half_possession,reserve_limit,sub_limit,first_possession='home',timeline_version=2,penalty_grid_cols=6,flow_version=2,duel_rules_version=2,keeper_rules_version=2,extra_time_enabled=False,extra_time_minutes=None):
     gap=5 if timeline_version>=2 else 4
     require(len(minutes)==10 and all(type(x) is int and x>=0 for x in minutes) and (minutes[0]==0 if timeline_version>=2 else minutes[0]>=1) and all(b-a>=gap for a,b in zip(minutes,minutes[1:])), f'Informe 10 minutos-base, iniciando em 0 na nova cronologia, com intervalo mínimo de {gap} minutos.')
     require(first_possession in (*SIDES,'random') and second_half_possession in (*SIDES,'opposite'),'Configuração de posse inválida.')
+    extra_time_minutes=extra_schedule(minutes,extra_time_enabled,extra_time_minutes)
     for ls in lineups.values():
         require(len(ls['reserves'])<=reserve_limit,'Limite de reservas excedido.')
     # Resolve apenas no início efetivo, depois das validações. Nunca ao consultar/importar.
@@ -66,6 +77,7 @@ def new_match(home,away,lineups,players,minutes,referee,second_half_possession,r
     if kickoff_method=='random': first_possession=RNG.choice(SIDES)
     if second_half_possession=='opposite': second_half_possession=other(first_possession)
     s={'keeper_rules_version':keeper_rules_version,'duel_rules_version':duel_rules_version,'flow_version':flow_version,'timeline_version':timeline_version,'penalty_grid_cols':penalty_grid_cols,'home':home,'away':away,'round':1,'minutes':minutes,'referee':referee,'second_half_possession':second_half_possession,'first_possession':first_possession,'possession':first_possession,'reserve_limit':reserve_limit,'sub_limit':sub_limit,'score':{'home':0,'away':0},'official_score':None,'status':'playing','players':deepcopy(players),'initial_players':deepcopy(players),'lineups':deepcopy(lineups),'sides':{},'events':[],'choices':{},'cards':{},'goal':False,'pending':None}
+    if extra_time_enabled: s.update(extra_time_enabled=True,extra_time_minutes=extra_time_minutes,regulation_score=None,extra_time_first_possession=None)
     for side,ls in lineups.items():
         deck=list(ls['outfield']); RNG.shuffle(deck)
         s['sides'][side]={'goalkeeper':ls['goalkeeper'],'hand':deck[:3],'deck':deck[3:],'discard':[],'reserves':list(ls['reserves']),'removed':[],'substitutions':0,'initial_deck':deck[:]}
@@ -86,20 +98,31 @@ def goal(s,side,p,minute=None,penalty=False):
 
 def after_lance(s):
     s['pending']=None; ordered(s,'renew')
-    # Rodadas 8–10: coletivo obrigatório, sem descarte/compra.
+    # A partir da rodada 8, inclusive tempos extras: coletivo obrigatório, sem descarte/compra.
     if s['round']>=8:
         for side in SIDES: collective(s,side)
         after_renew(s)
 
 def after_renew(s):
-    if s['goal'] and s['round']<10: ordered(s,'reorganize_goal')
+    if s['goal'] and s['round']<len(s['minutes']) and s['round']!=12: ordered(s,'reorganize_goal')
     else: advance(s)
 
 def advance(s):
-    if s['round']==10: finish(s); return
+    if s['round']==10 and s.get('extra_time_enabled'):
+        s['regulation_score']=dict(s['score'])
+        log(s,'regulation_end',score=dict(s['score']))
+        if s['score']['home']==s['score']['away']:
+            s['minutes']=s['minutes']+s['extra_time_minutes']
+            s['round']=11; s['choices']={}; s['goal']=False; s['pending']=None
+            s['extra_time_first_possession']=s['possession']=RNG.choice(SIDES)
+            log(s,'extra_time_start',possession=s['possession'],method='random')
+            ordered(s,'reorganize_half'); return
+    if s['round']==len(s['minutes']): finish(s); return
     s['round']+=1; s['choices']={}; s['goal']=False; s['pending']=None
     if s['round']==6:
         s['possession']=s['second_half_possession']; log(s,'second_half',minute=s['minutes'][5] if s.get('timeline_version',1)>=2 else max(s['minutes'][4],s['events'][-1]['minute']),possession=s['possession']); ordered(s,'reorganize_half')
+    elif s['round']==13:
+        s['possession']=other(s['extra_time_first_possession']); log(s,'extra_time_second_half',possession=s['possession']); ordered(s,'reorganize_half')
     else: ordered(s,selection_phase(s))
 
 def resolve_duel(s):

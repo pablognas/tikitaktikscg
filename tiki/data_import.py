@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 from contextlib import closing
 from datetime import datetime, timezone
 from uuid import uuid4
-from . import editor, data_export
+from . import editor, data_export, match_engine as game
 from .store import transaction, load, dump, require, RuleError, all_data
 
 TABLES=('teams','players','referees','transfers','matches')
@@ -66,9 +66,21 @@ def parse(raw):
 def match_state(m):
     home=ident(m['home']); away=ident(m['away']); require(home!=away,'Partida com equipes iguais.')
     status=m['status']; require(status in ('draft','playing','finished','cancelled'),'Status de partida inválido.')
-    minutes=m['minutes']; require(isinstance(minutes,list) and len(minutes)==10 and all(type(x) is int and x>=0 for x in minutes) and all(b>a for a,b in zip(minutes,minutes[1:])),'Minutos-base inválidos.')
+    minutes=m['minutes']; require(isinstance(minutes,list) and len(minutes) in (10,14) and all(type(x) is int and x>=0 for x in minutes) and all(b>a for a,b in zip(minutes,minutes[1:])),'Minutos-base inválidos.')
     # Rascunhos podem guardar a configuração ainda não resolvida; partidas iniciadas, só resultados.
     started='sides' in m
+    enabled=m.get('extra_time_enabled',False)
+    extra=game.extra_schedule(minutes[:10],enabled,m.get('extra_time_minutes'))
+    if enabled: require(m.get('extra_time_minutes')==extra,'Calendário da prorrogação ausente.')
+    if len(minutes)==14:
+        require(started and enabled and minutes[10:]==extra and m.get('extra_time_first_possession') in SIDES,'Prorrogação inconsistente.')
+        reg=obj(m.get('regulation_score')); require(set(reg)==SIDES,'Placar regulamentar inválido.'); [integer(v) for v in reg.values()]
+        require(reg['home']==reg['away'] and integer(m['round'],1)>=11,'Prorrogação exige empate regulamentar.')
+    else:
+        require(m.get('extra_time_first_possession') is None,'Posse extra antes da prorrogação.')
+        reg=m.get('regulation_score')
+        if reg is not None:
+            require(enabled and started and status=='finished' and set(obj(reg))==SIDES,'Placar regulamentar inconsistente.'); [integer(v) for v in reg.values()]
     require(m['first_possession'] in (SIDES if started else SIDES | {'random'}) and m['second_half_possession'] in (SIDES if started else SIDES | {'opposite'}),'Posse inicial inválida.')
     for k in ('reserve_limit','sub_limit'): require(integer(m[k])<=5,'Limite inválido.')
     ref=obj(m['referee']); editor.Referee.model_validate({k:v for k,v in ref.items() if k!='id'})
@@ -83,7 +95,7 @@ def match_state(m):
             if ls is not None: editor.Lineup.model_validate(ls)
             for c in obj(q['conditions']).values(): editor.Condition.model_validate(c)
         return
-    require(status!='draft' and m['phase'] in PHASES and integer(m['round'],1)<=10,'Fase ou rodada inválida.')
+    require(status!='draft' and m['phase'] in PHASES and integer(m['round'],1)<=len(minutes),'Fase ou rodada inválida.')
     require(m['possession'] in SIDES and (m['turn'] in SIDES if status=='playing' else m['turn'] is None),'Controle de partida inválido.')
     require((status=='playing' and m['phase'] not in ('finished','cancelled')) or (status!='playing' and m['phase']==status),'Fase incompatível com status.')
     for k in ('score','official_score'):
@@ -126,7 +138,7 @@ def match_state(m):
     require(type(m['goal']) is bool and (m['pending'] is None or isinstance(m['pending'],dict)),'Lance pendente inválido.')
     require(isinstance(m['events'],list),'Eventos inválidos.')
     for i,e in enumerate(m['events'],1):
-        require(obj(e)['seq']==i and 1<=integer(e['round'],1)<=10 and isinstance(e['type'],str),'Sequência de eventos inválida.'); integer(e['minute'])
+        require(obj(e)['seq']==i and 1<=integer(e['round'],1)<=len(minutes) and isinstance(e['type'],str),'Sequência de eventos inválida.'); integer(e['minute'])
 
 def normalize(table,record):
     d=obj(record).copy(); key=d.pop('id')

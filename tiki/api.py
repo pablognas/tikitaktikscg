@@ -8,7 +8,7 @@ from starlette.concurrency import run_in_threadpool
 import re
 from fastapi.responses import JSONResponse, Response, FileResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import Field, StrictInt, ValidationError, model_validator
+from pydantic import Field, StrictInt, StrictBool, ValidationError, model_validator
 from . import editor, match_engine as game, report, data_export, data_import
 from .store import init, transaction, one, all_data, require, RuleError, dump, load
 
@@ -21,6 +21,8 @@ class CreateMatch(editor.Model):
     reserve_limit: StrictInt=Field(ge=0,le=5)
     sub_limit: StrictInt=Field(ge=0,le=5)
     competition: str|None=None
+    extra_time_enabled: StrictBool=False
+    extra_time_minutes: list[StrictInt]|None=None
 class Prepare(editor.Model):
     lineup: editor.Lineup|None=None
     conditions: dict[str,editor.Condition]=Field(default_factory=dict)
@@ -33,7 +35,7 @@ class Cancel(Version):
 
 def create_app(db_path=None):
     path=Path(db_path or os.getenv('TIKI_DB','data/tiki.sqlite3')); init(path)
-    app=FastAPI(title='Tiki-Taktiks Card Game — API Global',version='0.9.0-dev.10.1',description='Protótipo local; edição administrativa e motor de partidas independentes.')
+    app=FastAPI(title='Tiki-Taktiks Card Game — API Global',version='0.9.0-dev.11',description='Protótipo local; edição administrativa e motor de partidas independentes.')
     @app.exception_handler(RuleError)
     async def rule_error(request,exc): return JSONResponse(status_code=exc.status,content={'detail':str(exc)})
     @app.exception_handler(ValidationError)
@@ -44,7 +46,7 @@ def create_app(db_path=None):
     @app.get('/ui', include_in_schema=False)
     def interface(): return FileResponse(web_dir / 'index.html')
     @app.get('/api-info')
-    def root(): return {'name':'Tiki-Taktiks Card Game','version':'0.9.0-dev.10.1','docs':'/docs','status':'playtest','modules':['editor','match_engine']}
+    def root(): return {'name':'Tiki-Taktiks Card Game','version':'0.9.0-dev.11','docs':'/docs','status':'playtest','modules':['editor','match_engine']}
     @app.get('/data/export',tags=['Dados'],response_class=Response)
     def export_data(format:Literal['json','sqlite']='json',scope:Literal['all','teams','players','referees','transfers','matches']='all'):
         """Exportação administrativa. Pode conter decks e escolhas secretas de partidas ativas."""
@@ -128,9 +130,10 @@ def create_app(db_path=None):
     def create_match(body:CreateMatch):
         require(body.home!=body.away,'Equipes devem ser distintas.')
         require(all(b-a>=5 for a,b in zip(body.minutes,body.minutes[1:])) and body.minutes[0]==0,'Minutos-base devem começar em 0 e ter intervalo mínimo de 5 minutos.')
+        extra_minutes=game.extra_schedule(body.minutes,body.extra_time_enabled,body.extra_time_minutes)
         with transaction(path,True) as db:
             h=one(db,'teams',body.home); a=one(db,'teams',body.away)
-            s={**body.model_dump(mode='json'),'keeper_rules_version':2,'duel_rules_version':2,'flow_version':2,'timeline_version':2,'penalty_grid_cols':6,'referee':one(db,'referees',body.referee_id),'status':'draft','team_names':{'home':h['name'],'away':a['name']},'preparation':{'home':{'lineup':h['default_lineup'],'conditions':{}},'away':{'lineup':a['default_lineup'],'conditions':{}}}}
+            s={**body.model_dump(mode='json'),'extra_time_minutes':extra_minutes,'keeper_rules_version':2,'duel_rules_version':2,'flow_version':2,'timeline_version':2,'penalty_grid_cols':6,'referee':one(db,'referees',body.referee_id),'status':'draft','team_names':{'home':h['name'],'away':a['name']},'preparation':{'home':{'lineup':h['default_lineup'],'conditions':{}},'away':{'lineup':a['default_lineup'],'conditions':{}}}}
             mid=uuid4().hex; db.execute('INSERT INTO matches VALUES(?,?,?,?,?,?)',(mid,body.home,body.away,'draft',0,dump(s))); return view(mid,s,0)
     @app.get('/matches',tags=['Partidas'])
     def matches():
@@ -168,7 +171,7 @@ def create_app(db_path=None):
                 ls=editor.validate_lineup(db,s[side],prep['lineup']); lineups[side]=ls
                 for pid in [ls['goalkeeper'],*ls['outfield'],*ls['reserves']]:
                     p=one(db,'players',pid); c=prep['conditions'].get(pid,p['condition']); require(c is not None,f'Condição inicial não informada: {p["name"]} ({pid}).'); p['condition']=editor.Condition.model_validate(c).model_dump(); players[pid]=p
-            state=game.new_match(s['home'],s['away'],lineups,players,s['minutes'],s['referee'],s['second_half_possession'],s['reserve_limit'],s['sub_limit'],s['first_possession'],s.get('timeline_version',1),6,s.get('flow_version',2),s.get('duel_rules_version',2),s.get('keeper_rules_version',2)); state['competition']=s['competition']; state['referee_id']=s['referee_id']; state['team_names']=s.get('team_names') or {side:one(db,'teams',s[side])['name'] for side in game.SIDES}
+            state=game.new_match(s['home'],s['away'],lineups,players,s['minutes'],s['referee'],s['second_half_possession'],s['reserve_limit'],s['sub_limit'],s['first_possession'],s.get('timeline_version',1),6,s.get('flow_version',2),s.get('duel_rules_version',2),s.get('keeper_rules_version',2),s.get('extra_time_enabled',False),s.get('extra_time_minutes')); state['competition']=s['competition']; state['referee_id']=s['referee_id']; state['team_names']=s.get('team_names') or {side:one(db,'teams',s[side])['name'] for side in game.SIDES}
             save(db,mid,state,v+1); return view(mid,state,v+1)
     @app.post('/matches/{mid}/commands',tags=['Partidas'])
     def command(mid:str,body:Cmd):

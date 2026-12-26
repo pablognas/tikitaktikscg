@@ -1,5 +1,13 @@
 # Changelog — desenvolvimento v0.9
 
+## v0.9.0-dev.11 — feat/extra-time
+
+- Prorrogação opcional de quatro rodadas (2+2), calendário configurável, sorteio de posse e reorganização no início de cada tempo extra. Regra em teste.
+- Continuidade de zonas, condições, disciplina e substituições; desgaste coletivo nas quatro rodadas. Sem gol de ouro.
+- Placar regulamentar e eventos de transição na súmula; mesa com 14 minutos-base quando houver prorrogação.
+- Importação e exportação dos novos estados, sem migração SQLite. Disputa de pênaltis reservada ao Commit 12.
+- Quatro novos testes da API e um novo teste de interface. Validação em execuções separadas: 65 testes da API e 8 de interface aprovados.
+
 ## v0.9.0-dev.10.1 — fix/keeper-possession-actions
 
 - Ações válidas centralizadas no motor e consumidas pela interface: ATK/CTRL com posse, DEF/CTRL sem posse, inclusive goleiro ativo.

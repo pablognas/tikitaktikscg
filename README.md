@@ -1,4 +1,4 @@
-# Tiki-Taktiks Card Game — Interface / API v0.9.0-dev.10.1
+# Tiki-Taktiks Card Game — Interface / API v0.9.0-dev.11
 
 **Protótipo de PLAYTEST.** Motor de edição e motor de partidas independentes, coordenados pela API global. Não altera os documentos do projeto nem importa automaticamente regras da gestão de 1872 ou do Futebol XL posicional.
 
@@ -443,3 +443,20 @@ Nenhuma alteração às regras de prorrogação ou disputa de pênaltis (commits
 A posse determina as ações de qualquer jogador ativo, inclusive o goleiro de ofício ou improvisado: com posse, **ATK ou CTRL**; sem posse, **DEF ou CTRL**. A Defesa permanente na zona do gol serve apenas para defender finalizações, não constitui uma ação de duelo. A API centraliza a lista de ações válidas e disponibiliza os valores ajustados das ações do atleta revelado; a interface usa essa lista e distingue a Defesa no gol dos atributos de duelo. Mantidos os redutores posicionais, a ordem de escolhas e as demais regras do Commit 10. Nenhuma migração necessária.
 
 Validação específica da correção: 12 testes da API relacionados ao goleiro (incluindo quatro combinações de posse e ação no novo teste), um teste Chromium com API real via ponte e verificação de sintaxe JavaScript passaram. A execução integral da suíte não concluiu na primeira tentativa.
+
+
+## v0.9.0-dev.11 — Commit 11: prorrogação opcional
+
+**REGRA EM TESTE, proposta para playtest.** O manual experimental deixa o desempate em aberto; esta implementação não altera o Futebol XL consolidado nem o regulamento de competições.
+
+- Por padrão a partida continua com dez rodadas. Na criação, `extra_time_enabled: true` habilita quatro rodadas extras, exclusivamente em caso de empate no fim da décima rodada. Se houver vencedor ou WO, não há prorrogação.
+- `extra_time_minutes` aceita quatro inteiros (ex.: `[90,98,105,113]`). Se omitido ou nulo, o primeiro é o maior entre 90 e o último minuto-base regulamentar + 5; os seguintes são +8, +15 e +23 em relação ao primeiro. Intervalo mínimo de cinco minutos. Com a opção desabilitada, o campo deve ser nulo ou omitido.
+- Dois tempos de duas rodadas. No início da prorrogação, a posse é sorteada uma única vez; no segundo tempo extra a equipe oposta recebe a bola. Reorganização das mãos antes de cada tempo extra, com as regras atuais de bola parada.
+- Nenhum novo embaralhamento, reinício de desgaste, anulação de sanções ou reposição de reservas. Mantêm-se as zonas, condições físicas, cartões, jogadores expulsos, limite e contagem de substituições. Após cada rodada extra, inclusive a última, aplica-se o desgaste coletivo já obrigatório desde a rodada 8; sem compra e descarte. Gol não encerra antecipadamente a prorrogação.
+- O placar acumulado inclui os gols dos tempos extras; `regulation_score` preserva o placar ao término normal da rodada 10. Se houver WO antes disso, o placar regulamentar não é inventado. O JSON de súmula registra `extra_time_played` e a configuração; os eventos de início e intervalo da prorrogação e fim regulamentar aparecem em ambos os formatos e na mesa. Os minutos dos eventos seguem a cronologia de minutos-base e lances existentes, não um novo relógio corrido.
+- Ao final da rodada 14, empate permanece empate nesta versão. Disputa de pênaltis será objeto do Commit 12.
+- Estados já iniciados e rascunhos antigos sem opção permanecem com dez rodadas. SQLite sem migração; exportação/importação de partidas extras compatível com dev.11, não com versões anteriores.
+
+Na tela Nova partida, selecione **Prorrogação em caso de empate → Sim** e, opcionalmente, informe os quatro minutos. A preparação mostra a configuração; a mesa identifica 1º e 2º tempos extras. A interface de posse e as regras do goleiro permanecem as da dev.10.1.
+
+Testes: quatro novos da API e um novo de interface (Chromium com ponte para API real). Testes cobrem empate e vencedor regulamentar, desativação, configuração inválida, continuidade após gol extra, restauração de backups JSON e SQLite, sorteio único, posse oposta, desgaste e eventos de súmula.

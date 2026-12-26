@@ -917,4 +917,69 @@ class ApiTests(unittest.TestCase):
         raw=self.c.get('/data/export').content
         self.assertEqual(self.c.post('/data/import?mode=replace',content=raw).status_code,200)
 
+    def extra_draft(self, enabled=True, minutes=None):
+        ref=self.call('POST','/referees',{'name':'Teste extra','red':1,'yellow':3,'foul':5},201)
+        return self.call('POST','/matches',{'home':self.teams['home'],'away':self.teams['away'],'minutes':[0,9,18,27,36,45,54,63,72,81],'referee_id':ref['id'],'first_possession':'home','second_half_possession':'away','reserve_limit':5,'sub_limit':5,'extra_time_enabled':enabled,'extra_time_minutes':minutes},201)
+
+    def extra_step(self,m):
+        if m['phase']=='shoot': return self.cmd(m,m['turn'],'shoot',{'use':False})
+        return self.step(m)
+
+    def extra_until(self,m,predicate):
+        for _ in range(300):
+            if predicate(m): return m
+            self.assertEqual(m['status'],'playing')
+            m=self.extra_step(m)
+        self.fail('Fluxo excedeu limite de comandos')
+
+    def test_extra_time_full_tied_game_and_backup(self):
+        self.seed(n=6); draft=self.extra_draft(); self.assertEqual(draft['extra_time_minutes'],[90,98,105,113]); m=self.start(draft)
+        with patch.object(game.RNG,'choice',return_value='away') as rng:
+            m=self.extra_until(m,lambda m:m['round']==11); rng.assert_called_once_with(game.SIDES)
+        self.assertEqual(m['regulation_score'],{'home':0,'away':0}); self.assertEqual((m['phase'],m['possession']),('reorganize_half','away'))
+        self.assertEqual(len(m['minutes']),14); self.assertIsNone(m['official_score'])
+        events=m['events']; self.assertEqual(sum(e['type']=='extra_time_start' for e in events),1); self.assertFalse(any(e['type']=='full_time' for e in events))
+        for fmt in ('json','sqlite'):
+            raw=self.c.get('/data/export?format='+fmt).content
+            with TestClient(create_app(Path(self.tmp.name)/('extra-'+fmt+'.db'))) as dest, patch.object(game.RNG,'choice') as rng:
+                r=dest.post('/data/import?mode=replace&preview=false&confirm=true',content=raw); self.assertEqual(r.status_code,200,r.text)
+                restored=dest.get(f'/matches/{m["id"]}?side=away').json(); self.assertEqual(restored,self.state(m,'away')); rng.assert_not_called()
+        m=self.extra_until(m,lambda m:m['round']==13); self.assertEqual((m['phase'],m['possession']),('reorganize_half','home'))
+        m=self.extra_until(m,lambda m:m['status']=='finished'); self.assertEqual(m['round'],14); self.assertEqual(m['official_score'],{'home':0,'away':0})
+        self.assertEqual(sum(e['type']=='full_time' for e in m['events']),1)
+        self.assertEqual(sum(e['type']=='collective_wear' and e['round']>10 for e in m['events']),8)
+        self.assertFalse(any(e['type']=='renew' and e['round']>10 for e in m['events']))
+        report=self.call('GET',f'/matches/{m["id"]}/export?format=json'); self.assertTrue(report['extra_time_played']); self.assertEqual(report['regulation_score'],{'home':0,'away':0})
+        self.assertIn('Início da prorrogação',self.c.get(f'/matches/{m["id"]}/export?format=txt').text)
+        raw=self.c.get('/data/export').content; self.assertEqual(self.c.post('/data/import?mode=replace',content=raw).status_code,200)
+
+    def test_extra_time_disabled_or_regulation_winner(self):
+        self.seed(n=6)
+        m=self.start(self.extra_draft(False)); m=self.extra_until(m,lambda m:m['status']=='finished'); self.assertEqual(m['round'],10); self.assertFalse(any(e['type']=='extra_time_start' for e in m['events']))
+        m=self.start(self.extra_draft(True));
+        # Marcar um gol real no primeiro lance e recusar as finalizações posteriores.
+        while m['phase']!='shoot': m=self.step(m)
+        m=self.cmd(m,m['turn'],'shoot',{'use':True}); self.assertNotEqual(m['score']['home'],m['score']['away'])
+        m=self.extra_until(m,lambda m:m['status']=='finished'); self.assertEqual(m['round'],10); self.assertEqual(m['regulation_score'],m['official_score']); self.assertFalse(any(e['type']=='extra_time_start' for e in m['events']))
+
+    def test_extra_time_config_and_invalid_schedule(self):
+        self.seed(n=6); draft=self.extra_draft(True,[91,99,106,114]); self.assertEqual(draft['extra_time_minutes'],[91,99,106,114])
+        body={k:draft[k] for k in ('home','away','minutes','referee_id','first_possession','second_half_possession','reserve_limit','sub_limit','extra_time_enabled','extra_time_minutes')}
+        for invalid in ([85,98,105,113],[90,93,105,113],[90,98,105],[90,98,105,105]):
+            self.call('POST','/matches',{**body,'extra_time_minutes':invalid},422)
+        self.call('POST','/matches',{**body,'extra_time_enabled':False},422)
+        raw=self.c.get('/data/export').content; self.assertEqual(self.c.post('/data/import?mode=replace',content=raw).status_code,200)
+
+    def test_extra_time_goal_does_not_end_early(self):
+        self.seed(n=6)
+        for pid in self.ids['home']: self.call('PATCH',f'/players/{pid}',{'atk':150})
+        for pid in self.ids['away']: self.call('PATCH',f'/players/{pid}',{'defense':10})
+        m=self.start(self.extra_draft())
+        with patch.object(game.RNG,'choice',return_value='home'):
+            m=self.extra_until(m,lambda m:m['round']==11)
+        m=self.extra_until(m,lambda m:m['phase']=='shoot' and m['turn']=='home')
+        before=m['score'].copy(); m=self.cmd(m,'home','shoot',{'use':True})
+        self.assertEqual(m['score']['home'],before['home']+1); self.assertEqual(m['status'],'playing')
+        m=self.extra_until(m,lambda m:m['status']=='finished'); self.assertEqual(m['round'],14); self.assertEqual(m['official_score']['home'],1)
+
 if __name__=='__main__': unittest.main()
