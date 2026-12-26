@@ -1,4 +1,4 @@
-# Tiki-Taktiks Card Game — Interface / API v0.9.0-dev.11
+# Tiki-Taktiks Card Game — Interface / API v0.9.0-dev.12
 
 **Protótipo de PLAYTEST.** Motor de edição e motor de partidas independentes, coordenados pela API global. Não altera os documentos do projeto nem importa automaticamente regras da gestão de 1872 ou do Futebol XL posicional.
 
@@ -460,3 +460,20 @@ Validação específica da correção: 12 testes da API relacionados ao goleiro 
 Na tela Nova partida, selecione **Prorrogação em caso de empate → Sim** e, opcionalmente, informe os quatro minutos. A preparação mostra a configuração; a mesa identifica 1º e 2º tempos extras. A interface de posse e as regras do goleiro permanecem as da dev.10.1.
 
 Testes: quatro novos da API e um novo de interface (Chromium com ponte para API real). Testes cobrem empate e vencedor regulamentar, desativação, configuração inválida, continuidade após gol extra, restauração de backups JSON e SQLite, sorteio único, posse oposta, desgaste e eventos de súmula.
+
+
+## v0.9.0-dev.12 — Commit 12: disputa de pênaltis opcional
+
+**REGRA EM TESTE — proposta de desempate, complementar ao tempo regulamentar e à prorrogação da dev.11.** Não altera o pênalti durante a partida, o manual consolidado do Futebol XL nem o regulamento de gestão. Aguarda aprovação no playtest.
+
+- Na criação de partida, `shootout_enabled: true` habilita a disputa após empate no último período configurado: rodada 10 sem prorrogação ou rodada 14 com prorrogação. Padrão `false`; se houver vencedor em campo ou WO, não se inicia a disputa. As duas opções são independentes.
+- Sorteia-se uma vez quem cobra primeiro; as cobranças alternam entre equipes. Série inicial de até cinco por equipe, encerrada antes se a diferença for irrecuperável. Se houver empate após cinco de cada lado, segue-se uma cobrança por lado até haver diferença após igual número de cobranças. Não há gol de ouro nem limite artificial para as séries extras.
+- Todos os atletas em campo ao término do jogo podem cobrar, inclusive goleiros, cartas na mão, no descarte e no deck. Reservas não utilizados, substituídos e expulsos não podem cobrar. A lista é ordenada por nome, sem mostrar a ordem secreta do deck. Cada atleta cobra uma vez antes de qualquer repetição; depois inicia-se novo ciclo. Se o número de atletas for diferente, a equipe maior escolhe atletas de linha para excluir da disputa até igualar os totais (não altera a escalação inicial, nem equivale a substituição ou expulsão). O goleiro atual permanece elegível e defende todas as cobranças.
+- A resolução reutiliza os mapas de pênalti (4 × 6 e conversão de cartas antigas). Uma célula de acerto original é sorteada equiprovavelmente; defesa se coberta, gol caso contrário. Nenhum redutor, teste de Risco, desgaste, reorganização de mão ou substituição adicional. Mapa ausente ou incompatível impede a respectiva cobrança; não se inventa mapa alternativo. Confira os mapas de todos os potenciais cobradores e goleiros antes da partida. Se a disputa ficar sem cobrança válida, o usuário pode cancelar; não há desempate artificial, inclusive se todas as cobranças forem indefinidamente convertidas ou defendidas.
+- A interface mostra o placar de campo separado do placar da disputa, quem cobra, os mapas dos atletas elegíveis (quatro por página) e o mapa do goleiro adversário. O vencedor e o placar da disputa aparecem também no histórico.
+- `score` e `official_score` mantêm os gols em campo. `shootout.score` e `shootout.winner` registram resultado e vencedor do desempate; a lista `/matches` expõe `shootout_score` e `shootout_winner`. Não somar os gols da disputa aos gols da partida. As súmulas TXT/JSON incluem cada cobrança, a célula, o resultado, a ordem, os participantes e o vencedor. O minuto da disputa é uma referência pós-jogo (90' ou 120', ou último minuto registrado se posterior); o número da cobrança determina sua ordem, sem simular minutos corridos.
+- Comandos versionados `shootout_reduce` e `shootout_kick`, ambos com `data.player`, aceitos apenas na vez e fase corretas. O estado integral é persistido; backups JSON/SQLite preservam o sorteio, as exclusões, a ordem de cobranças, os placares e o próximo jogador a cobrar. Sem migração SQLite. Estados antigos sem opção continuam funcionando; backups com disputa exigem dev.12 ou posterior.
+
+Na tela **Nova partida**, selecione **Disputa de pênaltis em caso de empate → Sim**. Configure a prorrogação separadamente. Após o empate, use as cartas e mapas para escolher cada cobrador. A disputa aparece como fase própria e não modifica os minutos-base do jogo.
+
+Validação: 65 testes anteriores da API, 4 novos de disputa (vitória antecipada, seleção e exclusões, restauração, morte súbita/ciclo, vitória regulamentar), 8 testes anteriores de interface e 1 novo de interface com Chromium e ponte para a API real. Total: 78 testes em execuções separadas. O teste visual da disputa cobre o formulário, a transição sem prorrogação, paginação, mapas 4 × 6, placar separado e primeira cobrança, em 1366 × 768; a disputa completa e a equalização foram verificadas pela API, não integralmente pelo navegador.

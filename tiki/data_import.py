@@ -11,7 +11,7 @@ from .store import transaction, load, dump, require, RuleError, all_data
 TABLES=('teams','players','referees','transfers','matches')
 MAX_BYTES=100*1024*1024
 SIDES={'home','away'}
-PHASES={'choose','choose_player','choose_action','discard','rough','shoot','renew','reorganize_goal','reorganize_half','reorganize_penalty','penalty','replace_expulsion','replace_keeper','finished','cancelled'}
+PHASES={'choose','choose_player','choose_action','discard','rough','shoot','renew','reorganize_goal','reorganize_half','reorganize_penalty','penalty','replace_expulsion','replace_keeper','shootout','shootout_reduce','finished','cancelled'}
 COLS={'teams':('id','data'),'players':('id','team_id','data'),'referees':('id','data'),'transfers':('id','player_id','from_team','to_team','data','created_at'),'matches':('id','home','away','status','version','data')}
 
 def obj(x):
@@ -69,6 +69,8 @@ def match_state(m):
     minutes=m['minutes']; require(isinstance(minutes,list) and len(minutes) in (10,14) and all(type(x) is int and x>=0 for x in minutes) and all(b>a for a,b in zip(minutes,minutes[1:])),'Minutos-base inválidos.')
     # Rascunhos podem guardar a configuração ainda não resolvida; partidas iniciadas, só resultados.
     started='sides' in m
+    require(type(m.get('shootout_enabled',False)) is bool,'Configuração de disputa inválida.')
+    require('shootout' not in m or started and m.get('shootout_enabled'),'Disputa sem configuração.')
     enabled=m.get('extra_time_enabled',False)
     extra=game.extra_schedule(minutes[:10],enabled,m.get('extra_time_minutes'))
     if enabled: require(m.get('extra_time_minutes')==extra,'Calendário da prorrogação ausente.')
@@ -136,6 +138,27 @@ def match_state(m):
     for pid,c in obj(m['cards']).items():
         require(pid in ps and type(c['red']) is bool,'Cartão inválido.'); integer(c['yellow'])
     require(type(m['goal']) is bool and (m['pending'] is None or isinstance(m['pending'],dict)),'Lance pendente inválido.')
+    so=m.get('shootout')
+    require(m['phase'] not in ('shootout','shootout_reduce') or so is not None,'Disputa ausente.')
+    if so is not None:
+        so=obj(so); require(m.get('shootout_enabled') and m['round']==len(minutes) and m['score']['home']==m['score']['away'] and status in ('playing','finished','cancelled'),'Disputa fora de contexto.')
+        require(so['first'] in SIDES and set(obj(so['eligible']))==SIDES and set(obj(so['excluded']))==SIDES,'Participantes inválidos.')
+        for side in SIDES:
+            pool=so['eligible'][side]; excluded=so['excluded'][side]
+            require(isinstance(pool,list) and isinstance(excluded,list) and len(pool)>=7 and len(set(pool+excluded))==len(pool+excluded) and set(pool+excluded)==set(game.field_players(m,side)) and zones[side]['goalkeeper'] in pool,'Cobradores inválidos.')
+        unequal=len(so['eligible']['home'])!=len(so['eligible']['away'])
+        require(isinstance(so['kicks'],list) and (not unequal or not so['kicks']),'Quantidade de cobradores desigual.')
+        scores={side:0 for side in SIDES}; histories={side:[] for side in SIDES}; winner=None
+        for i,k in enumerate(so['kicks'],1):
+            side=so['first'] if i%2 else game.other(so['first']); pool=so['eligible'][side]; h=histories[side]
+            require(winner is None and k['number']==i and k['side']==side and k['player'] in pool and k['player'] not in h[len(h)//len(pool)*len(pool):] and k['keeper']==zones[game.other(side)]['goalkeeper'] and type(k['saved']) is bool,'Sequência de cobranças inválida.')
+            h.append(k['player']); scores[side]+=not k['saved']; require(k['score']==scores,'Placar de cobrança inválido.')
+            winner=game.shootout_winner(so['kicks'][:i],scores)
+        require(so['score']==scores and so['winner']==winner,'Resultado da disputa inválido.')
+        if status=='playing':
+            expected=max(SIDES,key=lambda side:len(so['eligible'][side])) if unequal else (so['first'] if len(so['kicks'])%2==0 else game.other(so['first']))
+            require(winner is None and m['phase']==('shootout_reduce' if unequal else 'shootout') and m['turn']==expected and m['official_score'] is None,'Controle da disputa inválido.')
+        if status=='finished': require(winner is not None and m['official_score']==m['score'],'Disputa finalizada sem vencedor.')
     require(isinstance(m['events'],list),'Eventos inválidos.')
     for i,e in enumerate(m['events'],1):
         require(obj(e)['seq']==i and 1<=integer(e['round'],1)<=len(minutes) and isinstance(e['type'],str),'Sequência de eventos inválida.'); integer(e['minute'])

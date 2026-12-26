@@ -917,9 +917,9 @@ class ApiTests(unittest.TestCase):
         raw=self.c.get('/data/export').content
         self.assertEqual(self.c.post('/data/import?mode=replace',content=raw).status_code,200)
 
-    def extra_draft(self, enabled=True, minutes=None):
+    def extra_draft(self, enabled=True, minutes=None, shootout=False):
         ref=self.call('POST','/referees',{'name':'Teste extra','red':1,'yellow':3,'foul':5},201)
-        return self.call('POST','/matches',{'home':self.teams['home'],'away':self.teams['away'],'minutes':[0,9,18,27,36,45,54,63,72,81],'referee_id':ref['id'],'first_possession':'home','second_half_possession':'away','reserve_limit':5,'sub_limit':5,'extra_time_enabled':enabled,'extra_time_minutes':minutes},201)
+        return self.call('POST','/matches',{'home':self.teams['home'],'away':self.teams['away'],'minutes':[0,9,18,27,36,45,54,63,72,81],'referee_id':ref['id'],'first_possession':'home','second_half_possession':'away','reserve_limit':5,'sub_limit':5,'extra_time_enabled':enabled,'extra_time_minutes':minutes,'shootout_enabled':shootout},201)
 
     def extra_step(self,m):
         if m['phase']=='shoot': return self.cmd(m,m['turn'],'shoot',{'use':False})
@@ -981,5 +981,67 @@ class ApiTests(unittest.TestCase):
         before=m['score'].copy(); m=self.cmd(m,'home','shoot',{'use':True})
         self.assertEqual(m['score']['home'],before['home']+1); self.assertEqual(m['status'],'playing')
         m=self.extra_until(m,lambda m:m['status']=='finished'); self.assertEqual(m['round'],14); self.assertEqual(m['official_score']['home'],1)
+
+    def shootout_game(self, extra=False, unequal=False, saves=False):
+        self.seed(n=7 if unequal else 6)
+        if unequal:
+            ids=self.ids['away']; self.call('PUT',f'/teams/{self.teams["away"]}/default-lineup',{'goalkeeper':ids[0],'outfield':ids[1:7],'reserves':[ids[-1]]})
+        if saves:
+            for pid in self.ids['away']: self.call('PATCH',f'/players/{pid}',{'penalty_shot':[[1,2]]})
+        m=self.start(self.extra_draft(extra,shootout=True))
+        with patch.object(game.RNG,'choice',return_value='home'):
+            m=self.extra_until(m,lambda m:m['phase'] in ('shootout','shootout_reduce'))
+        return m
+
+    def test_shootout_direct_early_win_and_reports(self):
+        m=self.shootout_game(saves=True); self.assertEqual((m['round'],m['turn']), (10,'home'))
+        self.assertNotIn('shootout_available',m); self.assertEqual(m['penalty_preview']['shooters'],{})
+        before={p:x['condition'] for p,x in m['players'].items()}
+        keeper=self.ids['home'][0]; reserve=self.ids['home'][-1]
+        self.cmd(m,'home','shootout_kick',{'player':reserve},422)
+        self.cmd(m,'away','shootout_kick',{'player':self.ids['away'][0]},409)
+        m=self.cmd(m,'home','shootout_kick',{'player':keeper}); self.assertEqual(m['shootout']['score'],{'home':1,'away':0})
+        m=self.cmd(m,'away','shootout_kick',{'player':self.ids['away'][0]}); self.cmd(m,'home','shootout_kick',{'player':keeper},422)
+        for _ in range(4):
+            side=m['turn']; v=self.state(m,side); m=self.cmd(m,side,'shootout_kick',{'player':v['shootout_available'][0]})
+        self.assertEqual((m['status'],m['shootout']['winner']),('finished','home')); self.assertEqual(m['shootout']['score'],{'home':3,'away':0}); self.assertEqual(m['official_score'],{'home':0,'away':0}); self.assertEqual(len(m['shootout']['kicks']),6)
+        self.assertEqual(before,{p:x['condition'] for p,x in m['players'].items()}); self.assertFalse(any(e['type']=='goal' for e in m['events']))
+        report=self.call('GET',f'/matches/{m["id"]}/export?format=json'); self.assertEqual(report['shootout']['winner'],'home'); self.assertIn('Vencedor nos pênaltis: home',self.c.get(f'/matches/{m["id"]}/export?format=txt').text)
+        self.assertEqual(self.call('GET','/matches')[0]['shootout_score'],{'home':3,'away':0})
+        raw=self.c.get('/data/export').content; self.assertEqual(self.c.post('/data/import?mode=replace',content=raw).status_code,200)
+
+    def test_shootout_extra_equalization_and_resume(self):
+        m=self.shootout_game(extra=True,unequal=True); self.assertEqual((m['round'],m['phase'],m['turn']),(14,'shootout_reduce','home'))
+        self.cmd(m,'home','shootout_reduce',{'player':self.ids['home'][0]},422)
+        excluded=self.ids['home'][7]; m=self.cmd(m,'home','shootout_reduce',{'player':excluded}); self.assertEqual((m['phase'],m['turn']),('shootout','home'))
+        self.cmd(m,'home','shootout_kick',{'player':excluded},422)
+        m=self.cmd(m,'home','shootout_kick',{'player':self.ids['home'][0]})
+        for fmt in ('json','sqlite'):
+            raw=self.c.get('/data/export?format='+fmt).content
+            with TestClient(create_app(Path(self.tmp.name)/('shootout-'+fmt+'.db'))) as dest, patch.object(game.RNG,'choice') as rng:
+                r=dest.post('/data/import?mode=replace&preview=false&confirm=true',content=raw); self.assertEqual(r.status_code,200,r.text)
+                self.assertEqual(dest.get(f'/matches/{m["id"]}?side=away').json(),self.state(m,'away')); rng.assert_not_called()
+        m=self.cmd(m,'away','shootout_kick',{'player':self.ids['away'][0]}); self.assertEqual(m['shootout']['score'],{'home':1,'away':1})
+
+    def test_shootout_sudden_death_and_rotation(self):
+        self.seed(n=6)
+        # Each side has six goals and one save available. Both miss on kick 7.
+        for side in game.SIDES: self.call('PATCH',f'/players/{self.ids[side][6]}',{'penalty_shot':[[1,2]]})
+        m=self.start(self.extra_draft(False,shootout=True))
+        with patch.object(game.RNG,'choice',return_value='away'):
+            m=self.extra_until(m,lambda m:m['phase']=='shootout')
+        for i in range(7):
+            for side in ('away','home'):
+                m=self.cmd(m,side,'shootout_kick',{'player':self.ids[side][i]})
+                self.assertEqual(m['status'],'playing')
+        self.assertEqual(m['shootout']['score'],{'home':6,'away':6}); self.assertEqual(len(self.state(m,'away')['shootout_available']),7)
+        m=self.cmd(m,'away','shootout_kick',{'player':self.ids['away'][0]}); self.assertEqual(m['status'],'playing')
+        m=self.cmd(m,'home','shootout_kick',{'player':self.ids['home'][6]}); self.assertEqual(m['shootout']['winner'],'away'); self.assertEqual(m['shootout']['score'],{'home':6,'away':7})
+
+    def test_shootout_not_used_when_winner_exists(self):
+        self.seed(n=6); m=self.start(self.extra_draft(True,shootout=True))
+        while m['phase']!='shoot': m=self.step(m)
+        m=self.cmd(m,m['turn'],'shoot',{'use':True}); self.assertNotEqual(m['score']['home'],m['score']['away'])
+        m=self.extra_until(m,lambda m:m['status']=='finished'); self.assertNotIn('shootout',m); self.assertEqual(m['round'],10)
 
 if __name__=='__main__': unittest.main()

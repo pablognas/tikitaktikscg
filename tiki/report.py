@@ -3,6 +3,7 @@ import json
 from copy import deepcopy
 
 LABELS = {
+    'shootout_start':'Início da disputa de pênaltis','shootout_exclusion':'Ajuste de cobradores','shootout_kick':'Cobrança da disputa','shootout_end':'Fim da disputa de pênaltis',
     'kickoff':'Início da partida','second_half':'Início do segundo tempo',
     'regulation_end':'Fim do tempo regulamentar','extra_time_start':'Início da prorrogação','extra_time_second_half':'Segundo tempo da prorrogação',
     'active_player':'Jogador ativo revelado','player_choices':'Escolha dos jogadores','duel':'Duelo','rough_play':'Jogo brusco',
@@ -61,6 +62,7 @@ def build(mid, state, version, names):
         'keeper_rules_version':state.get('keeper_rules_version',1),
         'penalty_grid':{'rows':4,'cols':state.get('penalty_grid_cols',8)},
         **({'extra_time_enabled':True,'extra_time_minutes':state['extra_time_minutes'],'regulation_score':state.get('regulation_score'),'extra_time_played':len(state['minutes'])==14} if state.get('extra_time_enabled') else {}),
+        **({'shootout_enabled':True,'shootout':deepcopy(state.get('shootout'))} if state.get('shootout_enabled') else {}),
         'lineups':initial_lineups(state),
         'events':sporting_events(state),
     }
@@ -91,6 +93,10 @@ def as_text(report):
         if kind=='duel' and d.get('tied'):
             return f"Empate ({d['results']['home']} x {d['results']['away']}) — {names[d['possession']]} mantém a posse; sem finalização."
         if kind=='goal': return f"{names.get(d['player'],d['player'])} ({names[d['side']]})"+(' — pênalti' if d.get('penalty') else '')
+        if kind=='shootout_start': return 'Primeira cobrança: '+names[d['first']]
+        if kind=='shootout_end': return f"{scoreline(d['score'])} — Vencedor: {names[d['winner']]}"
+        if kind=='shootout_exclusion': return f"{names[d['side']]}: {names[d['player']]} fora da disputa"
+        if kind=='shootout_kick': return f"#{d['number']} {names[d['player']]} x {names[d['keeper']]} — {'DEFESA' if d['saved'] else 'GOL'}; célula {d['cell']}; disputa {scoreline(d['score'])}"
         if kind=='penalty':
             return (f"{names.get(d['player'],d['player'])} x {names.get(d['keeper'],d['keeper'])}: "
                     f"célula {d['cell']} — {'DEFESA' if d['saved'] else 'GOL'}; "
@@ -110,6 +116,10 @@ def as_text(report):
     if report.get('extra_time_enabled'):
         lines.append('Prorrogação: '+('disputada / em disputa' if report['extra_time_played'] else 'prevista se empate'))
         lines.append('Placar no tempo regulamentar: '+scoreline(report['regulation_score']))
+    if report.get('shootout_enabled'):
+        so=report.get('shootout')
+        lines.append('Disputa de pênaltis: '+(scoreline(so['score']) if so else 'prevista se empate'))
+        if so and so['winner']: lines.append('Vencedor nos pênaltis: '+names[so['winner']])
     if report['cancel_reason']: lines.append('Motivo de cancelamento: '+report['cancel_reason'])
     lines+=['','ESCALAÇÕES INICIAIS']
     if report.get('lineups') is None:

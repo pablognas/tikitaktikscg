@@ -1,5 +1,13 @@
 # Changelog — desenvolvimento v0.9
 
+## v0.9.0-dev.12 — feat/penalty-shootout
+
+- Disputa de pênaltis opcional, independente da opção de prorrogação, em caso de empate. Cinco cobranças alternadas, encerramento antecipado, séries de desempate e rotação de atletas em campo. Regra em teste.
+- Sorteio persistido, equalização do número de cobradores por escolha da equipe maior e mapas de 4 × 6, reutilizando a resolução do pênalti em jogo. Sem desgaste ou alteração do placar em campo.
+- Interface com mapas, paginação, placar e vencedor separados; histórico e súmulas TXT/JSON atualizados.
+- Importação e exportação de disputas em andamento, sem migração SQLite.
+- Quatro novos testes da API e um novo teste de interface. 78 testes aprovados em execuções separadas; validação completa da disputa pela API e primeira cobrança na interface.
+
 ## v0.9.0-dev.11 — feat/extra-time
 
 - Prorrogação opcional de quatro rodadas (2+2), calendário configurável, sorteio de posse e reorganização no início de cada tempo extra. Regra em teste.
