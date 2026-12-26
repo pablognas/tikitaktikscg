@@ -1,5 +1,19 @@
 # Changelog — desenvolvimento v0.9
 
+## v0.9.0-dev.10.1 — fix/keeper-possession-actions
+
+- Ações válidas centralizadas no motor e consumidas pela interface: ATK/CTRL com posse, DEF/CTRL sem posse, inclusive goleiro ativo.
+- Ações e valores ajustados explícitos na etapa de escolha; Defesa permanente identificada como valor no gol.
+- Sem alterações nas regras de desgaste, redutores, pênaltis ou banco.
+
+## v0.9.0-dev.10 — feat/goalkeeper-active-player
+
+- Goleiro atual selecionável no duelo e na cobrança, fora da mão, com defesa sempre disponível. Redutor de função de linha no duelo e desgaste por intervenção.
+- Mapa de cobrança do goleiro disponível durante reorganização e escolha do cobrador, preservando seleção de três cartas.
+- Expulsão do goleiro: WO abaixo de sete; caso contrário, reposição por jogador da mão, recomposição da mão e registro na súmula; nenhuma entrada de reserva. Interpretação operacional em teste.
+- Marcador `keeper_rules_version` preserva jogos iniciados anteriores. Importação de estados novos e compatibilidade SQLite, sem migração.
+- 67 testes aprovados (60 API e 7 interface) em seis execuções separadas; seis novos testes da API e um de interface. Atualização do teste de layout para aceitar a quarta opção. Chromium via ponte com a API real.
+
 ## v0.9.0-dev.09 — feat/random-kickoff
 
 - Escolha manual ou sorteio da posse inicial no início efetivo do jogo. Resultado persistido e registrado na súmula web/TXT/JSON.

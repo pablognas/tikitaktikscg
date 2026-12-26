@@ -46,7 +46,7 @@ class WidescreenUiTests(unittest.TestCase):
                 def reveal(): page.get_by_role('button',name='Mostrar mão e jogar').click();page.locator('.private-panel').wait_for()
                 def reload(): page.locator('#refresh').click();page.get_by_role('button',name='Mostrar mão e jogar').wait_for()
                 page.get_by_role('button',name='Mostrar mão e jogar').wait_for();fits();reveal();fits()
-                self.assertEqual(page.locator('button.athlete').count(),3); self.assertEqual(page.locator('.keeper-zone').count(),2)
+                self.assertEqual(page.locator('button.athlete').count(),4); self.assertEqual(page.locator('.keeper-zone').count(),2)
                 page.locator('button.athlete').first.click(); chosen=page.locator('button.athlete.selected').inner_text();page.get_by_role('button',name='Reservas e goleiro').click();page.get_by_role('button',name='Voltar à mesa').click();self.assertEqual(page.locator('button.athlete.selected').inner_text(),chosen)
                 page.locator('#menu-toggle').click();fits();page.set_viewport_size({'width':1920,'height':1080});fits();page.set_viewport_size({'width':1366,'height':768});page.locator('#menu-toggle').click();fits()
                 # Two complete duels create two discarded cards on each side.

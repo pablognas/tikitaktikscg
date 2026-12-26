@@ -9,7 +9,7 @@ LABELS = {
     'red_card':'Cartão vermelho','warning':'Advertência verbal','penalty':'Cobrança de pênalti',
     'goal':'Gol','shot':'Finalização','declined_shot':'Finalização recusada',
     'collective_wear':'Desgaste coletivo','renew':'Renovação da mão','reorganize':'Reorganização da mão',
-    'substitution':'Substituição','wo':'WO','full_time':'Fim da partida',
+    'keeper_reassignment':'Recomposição do gol','substitution':'Substituição','wo':'WO','full_time':'Fim da partida',
 }
 
 
@@ -57,6 +57,7 @@ def build(mid, state, version, names):
         'score':state.get('score'),'official_score':state.get('official_score'),
         'cancel_reason':state.get('cancel_reason'), 'players':players,
         'duel_rules_version':state.get('duel_rules_version',1),'timeline_version':state.get('timeline_version',1),'flow_version':state.get('flow_version',1),
+        'keeper_rules_version':state.get('keeper_rules_version',1),
         'penalty_grid':{'rows':4,'cols':state.get('penalty_grid_cols',8)},
         'lineups':initial_lineups(state),
         'events':sporting_events(state),
@@ -77,6 +78,7 @@ def as_text(report):
         # Dados completos preservados no JSON; no TXT, IDs são traduzidos em nomes.
         kind=e['type']; d={k:v for k,v in e.items() if k not in ('seq','round','minute','type')}
         if kind=='kickoff' and d.get('method')=='random': return f"Sorteio da posse inicial: {names[d['possession']]}"
+        if kind=='keeper_reassignment': return f"{names[d['side']]}: {names.get(d['player'],d['player'])} assume o gol após expulsão."
         if kind=='active_player': return f"{names[d['side']]}: {names.get(d['player'],d['player'])}"
         if kind=='player_choices':
             actions={'ATK':'Ataque','DEF':'Defesa','CTRL':'Controle'}

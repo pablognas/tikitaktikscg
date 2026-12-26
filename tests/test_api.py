@@ -811,4 +811,110 @@ class ApiTests(unittest.TestCase):
             self.call('POST',f'/matches/{m["id"]}/cancel',{'version':m['version'],'reason':'Teste'})
             raw=self.call('GET','/data/export'); self.assertEqual(self.c.post('/data/import?mode=replace',json=raw).status_code,200); rng.assert_not_called()
 
+    def test_active_keepers_duel_wear_and_defense(self):
+        self.seed(); m=self.start(self.draft(new_flow=True)); a,h=self.ids['away'][0],self.ids['home'][0]
+        hands={side:self.state(m,side)['sides'][side]['hand'] for side in game.SIDES}
+        m=self.cmd(m,'away','choose_player',{'player':a}); self.assertEqual(self.state(m)['choices']['away']['player'],a)
+        m=self.cmd(m,'home','choose_player',{'player':h})
+        raw=self.c.get('/data/export').content
+        with TestClient(create_app(Path(self.tmp.name)/'active-keepers.db')) as dest:
+            r=dest.post('/data/import?mode=replace&preview=false&confirm=true',content=raw); self.assertEqual(r.status_code,200,r.text)
+            self.assertEqual(dest.get(f'/matches/{m["id"]}').json()['choices'],m['choices'])
+        m=self.cmd(m,'away','choose_action',{'action':'DEF'}); m=self.cmd(m,'home','choose_action',{'action':'ATK'})
+        self.assertEqual(m['pending']['results'],{'home':80,'away':40})
+        self.assertEqual(m['events'][-1]['position_penalties'],{'home':10,'away':10})
+        m=self.cmd(m,'away','rough',{'use':False}); self.assertEqual(m['phase'],'shoot')
+        self.assertEqual(m['sides']['away']['keeper_defense']['adjusted'],48)
+        m=self.cmd(m,'home','shoot',{'use':True}); self.assertEqual(m['score']['home'],1)
+        e=next(e for e in m['events'] if e['type']=='shot'); self.assertEqual((e['player'],e['keeper'],e['attack'],e['defense']),(h,a,80,48))
+        self.assertEqual(m['players'][h]['condition']['energy'],1); self.assertEqual(m['players'][a]['condition']['energy'],2)
+        for side in game.SIDES:
+            self.assertEqual(self.state(m,side)['sides'][side]['hand'],hands[side]); self.assertEqual(m['sides'][side]['goalkeeper'],self.ids[side][0])
+        m=self.cmd(m,'away','draw'); self.cmd(m,'away','discard',{'discard':a},422)
+
+    def test_keeper_actions_follow_possession_for_both_sides(self):
+        self.seed()
+        for possession in game.SIDES:
+            for attack_action in ('ATK','CTRL'):
+                with self.subTest(possession=possession, action=attack_action):
+                    draft=self.draft(new_flow=True)
+                    with transaction(self.path,True) as db:
+                        state=load(db.execute('SELECT data FROM matches WHERE id=?',(draft['id'],)).fetchone()[0]); state['first_possession']=possession
+                        db.execute('UPDATE matches SET data=? WHERE id=?',(dump(state),draft['id']))
+                    m=self.start(draft)
+                    for side in game.SIDES:
+                        m=self.cmd(m,side,'choose_player',{'player':self.ids[side][0]})
+                    self.assertEqual(m['allowed_actions'][possession],['ATK','CTRL'])
+                    self.assertEqual(m['allowed_actions'][game.other(possession)],['DEF','CTRL'])
+                    for side in game.SIDES:
+                        is_attacker=side==possession
+                        before=self.state(m,side)
+                        self.cmd(m,side,'choose_action',{'action':'DEF' if is_attacker else 'ATK'},422)
+                        self.assertEqual(self.state(m,side),before)
+                        valid=attack_action if is_attacker else 'CTRL'
+                        expected=(90 if side=='home' else 60)-10 if valid=='ATK' else 60
+                        self.assertEqual(before['active_action_scores'][side][valid],expected)
+                        m=self.cmd(m,side,'choose_action',{'action':valid})
+                    self.assertEqual(m['pending']['results'][possession],(90 if possession=='home' else 60)-10 if attack_action=='ATK' else 60)
+                    self.assertEqual(m['choices'][possession]['action'],attack_action)
+                    self.assertEqual(m['choices'][game.other(possession)]['action'],'CTRL')
+                    self.call('POST',f'/matches/{m["id"]}/cancel',{'version':m['version'],'reason':'Fim do teste'})
+
+    def test_keeper_can_take_penalty_without_joining_hand(self):
+        m,_=self.prepare_penalty([[1,1]],[[1,2]]); h=self.ids['home'][0]
+        public=self.state(m); self.assertNotIn('keeper_shooter',public['penalty_preview'])
+        self.assertNotIn('keeper_shooter',self.state(m,'away')['penalty_preview'])
+        private=self.state(m,'home'); preview=private['penalty_preview']['keeper_shooter']; self.assertEqual(preview['player'],h); self.assertEqual(preview['map']['cells'],[[1,1]])
+        hand=private['sides']['home']['hand']; before=m['players'][h]['condition']
+        m=self.cmd(m,'home','penalty',{'player':h}); self.assertEqual(m['score']['home'],1)
+        self.assertEqual(m['players'][h]['condition'],before); self.assertEqual(self.state(m,'home')['sides']['home']['hand'],hand)
+        self.assertEqual(next(e for e in m['events'] if e['type']=='penalty')['player'],h)
+
+    def test_legacy_match_does_not_allow_active_keeper(self):
+        self.seed(); m=self.start(self.draft(new_flow=True))
+        with transaction(self.path,True) as db:
+            s=load(db.execute('SELECT data FROM matches WHERE id=?',(m['id'],)).fetchone()['data']); s.pop('keeper_rules_version')
+            db.execute('UPDATE matches SET data=? WHERE id=?',(dump(s),m['id']))
+        self.cmd(m,'away','choose_player',{'player':self.ids['away'][0]},422)
+        self.assertEqual(self.state(m)['choices'],{})
+
+    def keeper_red(self,n,second_yellow=False,discard=False):
+        self.seed(n=n); m=self.start(self.draft(new_flow=True)); a=self.ids['away'][0]
+        if second_yellow or discard:
+            with transaction(self.path,True) as db:
+                s=load(db.execute('SELECT data FROM matches WHERE id=?',(m['id'],)).fetchone()['data'])
+                if second_yellow: s['cards'][a]={'yellow':1,'red':False}
+                if discard: s['sides']['away']['discard'].append(s['sides']['away']['deck'].pop())
+                db.execute('UPDATE matches SET data=? WHERE id=?',(dump(s),m['id']))
+        m=self.cmd(m,'away','choose_player',{'player':a}); m=self.step(m); m=self.cmd(m,'away','choose_action',{'action':'DEF'}); m=self.cmd(m,'home','choose_action',{'action':'ATK'})
+        with patch.object(game.RNG,'randint',side_effect=[2 if second_yellow else 1,12]): return self.cmd(m,'away','rough',{'use':True})
+
+    def test_keeper_expulsion_reassignment_and_restore(self):
+        m=self.keeper_red(7,second_yellow=True,discard=True); a=self.ids['away'][0]
+        self.assertEqual((m['phase'],m['turn']),('replace_keeper','away')); self.assertIsNone(m['sides']['away']['goalkeeper']); self.assertIsNone(m['sides']['away']['keeper_defense']); self.assertIn(a,m['sides']['away']['removed'])
+        hand=self.state(m,'away')['sides']['away']['hand']; replacement=hand[0]; reserve=self.ids['away'][-1]
+        self.cmd(m,'away','replace_keeper',{'player':reserve},422)
+        for fmt in ('json','sqlite'):
+            raw=self.c.get('/data/export?format='+fmt).content
+            with TestClient(create_app(Path(self.tmp.name)/f'keeper-red-{fmt}.db')) as dest:
+                r=dest.post('/data/import?mode=replace&preview=false&confirm=true',content=raw); self.assertEqual(r.status_code,200,r.text)
+                r=dest.post(f'/matches/{m["id"]}/commands',json={'version':m['version'],'side':'away','action':'replace_keeper','data':{'player':replacement}}); self.assertEqual(r.status_code,200,r.text); self.assertEqual(r.json()['phase'],'replace_expulsion')
+        m=self.cmd(m,'away','replace_keeper',{'player':replacement}); self.assertEqual(m['sides']['away']['goalkeeper'],replacement); self.assertEqual(m['sides']['away']['keeper_defense']['position_penalty'],10)
+        m=self.cmd(m,'away','replace_expulsion',{'player':m['sides']['away']['discard'][0]}); self.assertEqual(m['phase'],'reorganize_penalty'); self.assertEqual(m['sides']['away']['substitutions'],0); self.assertEqual(m['sides']['away']['reserves'],[reserve]); self.assertEqual(len(self.state(m,'away')['sides']['away']['hand']),3)
+        for side in game.SIDES: m=self.cmd(m,side,'reorganize',{'hand':self.state(m,side)['sides'][side]['hand']})
+        self.assertEqual(m['penalty_preview']['keeper'],replacement); m=self.cmd(m,'home','penalty',{'player':self.ids['home'][0]})
+        self.assertEqual(next(e for e in m['events'] if e['type']=='penalty')['keeper'],replacement)
+        self.assertEqual(m['initial_lineups']['away']['goalkeeper']['id'],a)
+        self.assertIn('Recomposição do gol',self.c.get(f'/matches/{m["id"]}/export?format=txt').text)
+
+    def test_keeper_expulsion_draws_if_no_discards(self):
+        m=self.keeper_red(7); before=self.state(m,'away')['sides']['away']; replacement=before['hand'][0]
+        m=self.cmd(m,'away','replace_keeper',{'player':replacement}); z=self.state(m,'away')['sides']['away']
+        self.assertEqual(m['phase'],'reorganize_penalty'); self.assertEqual(z['goalkeeper'],replacement); self.assertEqual(len(z['hand']),3); self.assertEqual(z['deck_count'],before['deck_count']-1)
+
+    def test_keeper_expulsion_wo_below_seven(self):
+        m=self.keeper_red(6); self.assertEqual(m['status'],'finished'); self.assertEqual(m['official_score'],{'home':3,'away':0}); self.assertIsNone(m['sides']['away']['goalkeeper']); self.assertFalse(any(e['type']=='penalty' for e in m['events']))
+        raw=self.c.get('/data/export').content
+        self.assertEqual(self.c.post('/data/import?mode=replace',content=raw).status_code,200)
+
 if __name__=='__main__': unittest.main()

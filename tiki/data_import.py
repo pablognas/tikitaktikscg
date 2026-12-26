@@ -11,7 +11,7 @@ from .store import transaction, load, dump, require, RuleError, all_data
 TABLES=('teams','players','referees','transfers','matches')
 MAX_BYTES=100*1024*1024
 SIDES={'home','away'}
-PHASES={'choose','choose_player','choose_action','discard','rough','shoot','renew','reorganize_goal','reorganize_half','reorganize_penalty','penalty','replace_expulsion','finished','cancelled'}
+PHASES={'choose','choose_player','choose_action','discard','rough','shoot','renew','reorganize_goal','reorganize_half','reorganize_penalty','penalty','replace_expulsion','replace_keeper','finished','cancelled'}
 COLS={'teams':('id','data'),'players':('id','team_id','data'),'referees':('id','data'),'transfers':('id','player_id','from_team','to_team','data','created_at'),'matches':('id','home','away','status','version','data')}
 
 def obj(x):
@@ -74,6 +74,7 @@ def match_state(m):
     ref=obj(m['referee']); editor.Referee.model_validate({k:v for k,v in ref.items() if k!='id'})
     ident(m['referee_id'])
     duel_version=m.get('duel_rules_version',1); require(type(duel_version) is int and duel_version in (1,2),'Versão da regra de duelo inválida.')
+    keeper_version=m.get('keeper_rules_version',1); require(type(keeper_version) is int and keeper_version in (1,2),'Versão da regra de goleiro inválida.')
     if 'sides' not in m:
         require(status in ('draft','cancelled'),'Estado de partida incompleto.')
         prep=obj(m['preparation']); require(set(prep)==SIDES,'Preparação incompleta.')
@@ -95,7 +96,10 @@ def match_state(m):
     used=[]
     for side,z in zones.items():
         ls=editor.Lineup.model_validate(m['lineups'][side]); ids=[ls.goalkeeper,*ls.outfield,*ls.reserves]
-        current=[ident(z['goalkeeper'])]
+        if z['goalkeeper'] is None:
+            require(keeper_version==2 and (status!='playing' or (m['phase']=='replace_keeper' and m['turn']==side)),'Goleiro ausente fora da reposição.')
+            current=[]
+        else: current=[ident(z['goalkeeper'])]
         for k in ('hand','deck','discard','reserves','removed','initial_deck'):
             require(isinstance(z[k],list),f'Zona inválida: {k}.'); [ident(i) for i in z[k]]
             if k!='initial_deck': current.extend(z[k])
@@ -112,9 +116,11 @@ def match_state(m):
         if m['phase']=='choose_action':
             require(set(choices)==SIDES and {k for k,c in choices.items() if 'action' in c}==(set() if m['turn']=='away' else {'away'}),'Seleção de ação inconsistente.')
         if m['phase'] in ('choose_player','choose_action'):
-            require(all(c['player'] in zones[k]['hand'] for k,c in choices.items()),'Atleta ativo fora da mão.')
+            require(all((c['player'] in zones[k]['hand'] or (keeper_version==2 and c['player']==zones[k]['goalkeeper'])) for k,c in choices.items()),'Atleta ativo fora da mão.')
         if m['phase']=='discard':
             require(len(zones[m['turn']]['hand'])==4,'Descarte pendente exige quatro cartas.')
+    if m['phase']=='replace_keeper':
+        require(keeper_version==2 and zones[m['turn']]['goalkeeper'] is None and len(zones[m['turn']]['hand'])==3 and isinstance(m['pending'],dict) and m['pending'].get('penalty_side') in SIDES,'Reposição de goleiro inconsistente.')
     for pid,c in obj(m['cards']).items():
         require(pid in ps and type(c['red']) is bool,'Cartão inválido.'); integer(c['yellow'])
     require(type(m['goal']) is bool and (m['pending'] is None or isinstance(m['pending'],dict)),'Lance pendente inválido.')

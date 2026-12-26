@@ -27,13 +27,13 @@ class Prepare(editor.Model):
 class Version(editor.Model):
     version: StrictInt=Field(ge=0)
 class Cmd(Version):
-    side: Literal['home','away']; action: Literal['choose','choose_player','choose_action','rough','shoot','renew','draw','discard','reorganize','penalty','replace_expulsion','substitute']; data: dict=Field(default_factory=dict)
+    side: Literal['home','away']; action: Literal['choose','choose_player','choose_action','rough','shoot','renew','draw','discard','reorganize','penalty','replace_expulsion','replace_keeper','substitute']; data: dict=Field(default_factory=dict)
 class Cancel(Version):
     reason: str=Field(min_length=1)
 
 def create_app(db_path=None):
     path=Path(db_path or os.getenv('TIKI_DB','data/tiki.sqlite3')); init(path)
-    app=FastAPI(title='Tiki-Taktiks Card Game — API Global',version='0.9.0-dev.09',description='Protótipo local; edição administrativa e motor de partidas independentes.')
+    app=FastAPI(title='Tiki-Taktiks Card Game — API Global',version='0.9.0-dev.10.1',description='Protótipo local; edição administrativa e motor de partidas independentes.')
     @app.exception_handler(RuleError)
     async def rule_error(request,exc): return JSONResponse(status_code=exc.status,content={'detail':str(exc)})
     @app.exception_handler(ValidationError)
@@ -44,7 +44,7 @@ def create_app(db_path=None):
     @app.get('/ui', include_in_schema=False)
     def interface(): return FileResponse(web_dir / 'index.html')
     @app.get('/api-info')
-    def root(): return {'name':'Tiki-Taktiks Card Game','version':'0.9.0-dev.09','docs':'/docs','status':'playtest','modules':['editor','match_engine']}
+    def root(): return {'name':'Tiki-Taktiks Card Game','version':'0.9.0-dev.10.1','docs':'/docs','status':'playtest','modules':['editor','match_engine']}
     @app.get('/data/export',tags=['Dados'],response_class=Response)
     def export_data(format:Literal['json','sqlite']='json',scope:Literal['all','teams','players','referees','transfers','matches']='all'):
         """Exportação administrativa. Pode conter decks e escolhas secretas de partidas ativas."""
@@ -130,7 +130,7 @@ def create_app(db_path=None):
         require(all(b-a>=5 for a,b in zip(body.minutes,body.minutes[1:])) and body.minutes[0]==0,'Minutos-base devem começar em 0 e ter intervalo mínimo de 5 minutos.')
         with transaction(path,True) as db:
             h=one(db,'teams',body.home); a=one(db,'teams',body.away)
-            s={**body.model_dump(mode='json'),'duel_rules_version':2,'flow_version':2,'timeline_version':2,'penalty_grid_cols':6,'referee':one(db,'referees',body.referee_id),'status':'draft','team_names':{'home':h['name'],'away':a['name']},'preparation':{'home':{'lineup':h['default_lineup'],'conditions':{}},'away':{'lineup':a['default_lineup'],'conditions':{}}}}
+            s={**body.model_dump(mode='json'),'keeper_rules_version':2,'duel_rules_version':2,'flow_version':2,'timeline_version':2,'penalty_grid_cols':6,'referee':one(db,'referees',body.referee_id),'status':'draft','team_names':{'home':h['name'],'away':a['name']},'preparation':{'home':{'lineup':h['default_lineup'],'conditions':{}},'away':{'lineup':a['default_lineup'],'conditions':{}}}}
             mid=uuid4().hex; db.execute('INSERT INTO matches VALUES(?,?,?,?,?,?)',(mid,body.home,body.away,'draft',0,dump(s))); return view(mid,s,0)
     @app.get('/matches',tags=['Partidas'])
     def matches():
@@ -168,7 +168,7 @@ def create_app(db_path=None):
                 ls=editor.validate_lineup(db,s[side],prep['lineup']); lineups[side]=ls
                 for pid in [ls['goalkeeper'],*ls['outfield'],*ls['reserves']]:
                     p=one(db,'players',pid); c=prep['conditions'].get(pid,p['condition']); require(c is not None,f'Condição inicial não informada: {p["name"]} ({pid}).'); p['condition']=editor.Condition.model_validate(c).model_dump(); players[pid]=p
-            state=game.new_match(s['home'],s['away'],lineups,players,s['minutes'],s['referee'],s['second_half_possession'],s['reserve_limit'],s['sub_limit'],s['first_possession'],s.get('timeline_version',1),6,s.get('flow_version',2),s.get('duel_rules_version',2)); state['competition']=s['competition']; state['referee_id']=s['referee_id']; state['team_names']=s.get('team_names') or {side:one(db,'teams',s[side])['name'] for side in game.SIDES}
+            state=game.new_match(s['home'],s['away'],lineups,players,s['minutes'],s['referee'],s['second_half_possession'],s['reserve_limit'],s['sub_limit'],s['first_possession'],s.get('timeline_version',1),6,s.get('flow_version',2),s.get('duel_rules_version',2),s.get('keeper_rules_version',2)); state['competition']=s['competition']; state['referee_id']=s['referee_id']; state['team_names']=s.get('team_names') or {side:one(db,'teams',s[side])['name'] for side in game.SIDES}
             save(db,mid,state,v+1); return view(mid,state,v+1)
     @app.post('/matches/{mid}/commands',tags=['Partidas'])
     def command(mid:str,body:Cmd):

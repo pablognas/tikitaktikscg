@@ -47,7 +47,15 @@ def next_side(s):
 
 def selection_phase(s): return 'choose_player' if s.get('flow_version',1)>=2 else 'choose'
 
-def new_match(home,away,lineups,players,minutes,referee,second_half_possession,reserve_limit,sub_limit,first_possession='home',timeline_version=2,penalty_grid_cols=6,flow_version=2,duel_rules_version=2):
+def allowed_actions(s,side):
+    """A posse, e nunca a posição original do atleta, determina a ação do duelo."""
+    return ('ATK','CTRL') if s['possession']==side else ('DEF','CTRL')
+
+def eligible_active(s,side):
+    z=side_zone(s,side)
+    return z['hand']+([z['goalkeeper']] if s.get('keeper_rules_version',1)>=2 and z['goalkeeper'] is not None else [])
+
+def new_match(home,away,lineups,players,minutes,referee,second_half_possession,reserve_limit,sub_limit,first_possession='home',timeline_version=2,penalty_grid_cols=6,flow_version=2,duel_rules_version=2,keeper_rules_version=2):
     gap=5 if timeline_version>=2 else 4
     require(len(minutes)==10 and all(type(x) is int and x>=0 for x in minutes) and (minutes[0]==0 if timeline_version>=2 else minutes[0]>=1) and all(b-a>=gap for a,b in zip(minutes,minutes[1:])), f'Informe 10 minutos-base, iniciando em 0 na nova cronologia, com intervalo mínimo de {gap} minutos.')
     require(first_possession in (*SIDES,'random') and second_half_possession in (*SIDES,'opposite'),'Configuração de posse inválida.')
@@ -57,7 +65,7 @@ def new_match(home,away,lineups,players,minutes,referee,second_half_possession,r
     kickoff_method='random' if first_possession=='random' else 'manual'
     if kickoff_method=='random': first_possession=RNG.choice(SIDES)
     if second_half_possession=='opposite': second_half_possession=other(first_possession)
-    s={'duel_rules_version':duel_rules_version,'flow_version':flow_version,'timeline_version':timeline_version,'penalty_grid_cols':penalty_grid_cols,'home':home,'away':away,'round':1,'minutes':minutes,'referee':referee,'second_half_possession':second_half_possession,'first_possession':first_possession,'possession':first_possession,'reserve_limit':reserve_limit,'sub_limit':sub_limit,'score':{'home':0,'away':0},'official_score':None,'status':'playing','players':deepcopy(players),'initial_players':deepcopy(players),'lineups':deepcopy(lineups),'sides':{},'events':[],'choices':{},'cards':{},'goal':False,'pending':None}
+    s={'keeper_rules_version':keeper_rules_version,'duel_rules_version':duel_rules_version,'flow_version':flow_version,'timeline_version':timeline_version,'penalty_grid_cols':penalty_grid_cols,'home':home,'away':away,'round':1,'minutes':minutes,'referee':referee,'second_half_possession':second_half_possession,'first_possession':first_possession,'possession':first_possession,'reserve_limit':reserve_limit,'sub_limit':sub_limit,'score':{'home':0,'away':0},'official_score':None,'status':'playing','players':deepcopy(players),'initial_players':deepcopy(players),'lineups':deepcopy(lineups),'sides':{},'events':[],'choices':{},'cards':{},'goal':False,'pending':None}
     for side,ls in lineups.items():
         deck=list(ls['outfield']); RNG.shuffle(deck)
         s['sides'][side]={'goalkeeper':ls['goalkeeper'],'hand':deck[:3],'deck':deck[3:],'discard':[],'reserves':list(ls['reserves']),'removed':[],'substitutions':0,'initial_deck':deck[:]}
@@ -144,8 +152,13 @@ def rough(s,side,use):
         minute+=1; log(s,'warning',minute,side=side,player=pid)
     s['pending']={'penalty_side':victim,'penalty_minute':minute+1}
     if sent:
-        z=side_zone(s,side); z['hand'].remove(pid); z['removed'].append(pid)
-        if 1+len(z['hand'])+len(z['deck'])+len(z['discard'])<7: finish(s,wo=side); return
+        z=side_zone(s,side); keeper_sent=pid==z['goalkeeper']
+        if keeper_sent: z['goalkeeper']=None
+        else: z['hand'].remove(pid)
+        z['removed'].append(pid)
+        if int(z['goalkeeper'] is not None)+len(z['hand'])+len(z['deck'])+len(z['discard'])<7: finish(s,wo=side); return
+        if keeper_sent:
+            s['phase']='replace_keeper'; s['turn']=side; return
         if z['discard']:
             s['phase']='replace_expulsion'; s['turn']=side; return
         z['hand'].append(z['deck'].pop(0))
@@ -186,10 +199,12 @@ def penalty_preview(s,side=None):
         z=side_zone(s,side)
         pool=z['hand']+(z['discard'] if s['phase']=='reorganize_penalty' else [])
         result['shooters']={pid:penalty_map_preview(s['players'][pid],'penalty_shot',cols) for pid in pool}
+        if s.get('keeper_rules_version',1)>=2:
+            result['keeper_shooter']={'player':z['goalkeeper'],'map':penalty_map_preview(s['players'][z['goalkeeper']],'penalty_shot',cols)}
     return result
 
 def penalty(s,side,pid):
-    z=side_zone(s,side); require(pid in z['hand'],'Cobrador deve estar na mão.')
+    z=side_zone(s,side); require(pid in eligible_active(s,side),'Cobrador deve estar na mão ou ser o goleiro atual (regra nova).')
     g=side_zone(s,other(side))['goalkeeper']; p=s['players'][pid]; keeper=s['players'][g]
     require(p['penalty_shot'], 'Carta do cobrador sem mapa de chute; escolha outra carta ou cancele a partida.')
     require(keeper['penalty_cover'] is not None,'Goleiro sem grid de defesa: pendência de regra, não será inventada uma cobertura.')
@@ -220,16 +235,16 @@ def command(s,side,action,data):
         z['reserves'].remove(incoming); z['removed'].append(out); z['substitutions']+=1; log(s,'substitution',side=side,out=out,incoming=incoming); return
     require(side==s['turn'],f'Vez de {s["turn"]}.',409)
     if phase=='choose_player' and action=='choose_player':
-        pid=data.get('player'); require(pid in z['hand'],'Carta fora da mão.')
+        pid=data.get('player'); require(pid in eligible_active(s,side),'Escolha uma carta da mão ou o goleiro atual (regra nova).')
         s['choices'][side]={'player':pid}
         log(s,'active_player',s['minutes'][s['round']-1],side=side,player=pid)
         if next_side(s): ordered(s,'choose_action')
     elif phase=='choose_action' and action=='choose_action':
-        act=data.get('action'); require(act in (('ATK','CTRL') if s['possession']==side else ('DEF','CTRL')),'Ação incompatível com posse.')
+        act=data.get('action'); require(act in allowed_actions(s,side),'Ação incompatível com posse.')
         s['choices'][side]['action']=act
         if next_side(s): resolve_duel(s)
     elif phase=='choose' and action=='choose':
-        pid=data.get('player'); act=data.get('action'); require(pid in z['hand'],'Carta fora da mão.'); require(act in (('ATK','CTRL') if s['possession']==side else ('DEF','CTRL')),'Ação incompatível com posse.')
+        pid=data.get('player'); act=data.get('action'); require(pid in eligible_active(s,side),'Escolha uma carta da mão ou o goleiro atual (regra nova).'); require(act in allowed_actions(s,side),'Ação incompatível com posse.')
         s['choices'][side]={'player':pid,'action':act}
         if next_side(s): resolve_duel(s)
     elif phase=='rough' and action=='rough':
@@ -243,6 +258,13 @@ def command(s,side,action,data):
             else: s['possession']=other(side)
         else: log(s,'declined_shot',next_minute(s),side=side)
         after_lance(s)
+    elif phase=='replace_keeper' and action=='replace_keeper':
+        pid=data.get('player'); require(z['goalkeeper'] is None and pid in z['hand'],'Escolha um jogador da mão para assumir o gol.')
+        z['hand'].remove(pid); z['goalkeeper']=pid
+        log(s,'keeper_reassignment',side=side,player=pid)
+        if z['discard']:
+            s['phase']='replace_expulsion'; return
+        z['hand'].append(z['deck'].pop(0)); ordered(s,'reorganize_penalty')
     elif phase=='replace_expulsion' and action=='replace_expulsion':
         pid=data.get('player'); require(pid in z['discard'],'Escolha uma carta descartada.'); z['discard'].remove(pid); z['hand'].append(pid); ordered(s,'reorganize_penalty')
     elif phase.startswith('reorganize_') and action=='reorganize':
@@ -281,8 +303,11 @@ def public_view(s,side=None):
     if s['phase']=='choose': v['choices']={st:val for st,val in s['choices'].items() if st==side}
     if s['phase'] in ('choose_player','choose_action'):
         v['choices']={st:({**val} if st==side else {'player':val['player']}) for st,val in s['choices'].items()}
+    if s['status']=='playing' and s['phase'] in ('choose','choose_player','choose_action'):
+        v['allowed_actions']={st:list(allowed_actions(s,st)) for st in SIDES}
+        v['active_action_scores']={st:{a:score(s,c['player'],a,'outfield') for a in allowed_actions(s,st)} for st,c in v['choices'].items()}
     for st,z in v['sides'].items():
-        g=z['goalkeeper']; z['keeper_defense']={'printed':s['players'][g]['defense'],'adjusted':score(s,g,'DEF',role='goalkeeper'),'position_penalty':position_penalty(s,g,'goalkeeper')}
+        g=z['goalkeeper']; z['keeper_defense']=None if g is None else {'printed':s['players'][g]['defense'],'adjusted':score(s,g,'DEF',role='goalkeeper'),'position_penalty':position_penalty(s,g,'goalkeeper')}
     if s['status']=='playing' and s['phase'] in ('reorganize_penalty','penalty'):
         v['penalty_preview']=penalty_preview(s,side)
     return v
