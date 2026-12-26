@@ -1,4 +1,4 @@
-# Tiki-Taktiks Card Game — Interface v0.8 / API local v0.8.0
+# Tiki-Taktiks Card Game — Interface / API v0.9.0-dev.12
 
 **Protótipo de PLAYTEST.** Motor de edição e motor de partidas independentes, coordenados pela API global. Não altera os documentos do projeto nem importa automaticamente regras da gestão de 1872 ou do Futebol XL posicional.
 
@@ -62,7 +62,7 @@ O banco nasce vazio. Não foram inventados atributos de cartas nem resultados of
 
 Posições: `GOL`, `DEF`, `MEI`, `ATA`. O campo `penalty_shot` contém **todas as células de acerto da carta do batedor**; o campo `penalty_cover` contém todas as células defendidas pelo goleiro. Exemplo de goleiro: `"penalty_cover": [[1,1],[1,2]]`. Coordenadas são `[linha,coluna]`, começando em 1, no padrão 4×6, com formatos legados 4×8 e 6×8. O formato de coordenada única `"penalty_shot": [2,5]` continua aceito, inclusive em bancos e partidas da v0.1. Não são aceitas células repetidas no mapa de chute nem lista de chutes vazia. `null` significa desconhecido; uma cobertura vazia explícita é diferente de uma cobertura desconhecida.
 
-**Decisão expressa do usuário nesta revisão (Card Game, REGRA EM TESTE):** escolher o cobrador da mão, não o local da cobrança. A API sorteia uniformemente uma das células indicadas no mapa do cobrador (se houver somente uma, utiliza-a diretamente). O goleiro cobre simultaneamente todas as células de seu mapa. Se a célula sorteada estiver coberta, defesa; caso contrário, gol. Não há d20, comparação de atributos, Energia ou teste de Risco pela cobrança. Para grids antigos, o sorteio ocorre no mapa original e depois a célula é convertida para o grid 4×6 (partidas novas); as coberturas convertidas são reunidas. Esta ordem é uma escolha técnica: preserva a equiprobabilidade das células impressas, mesmo se duas convergirem na conversão. A interpretação da conversão anterior permanece em teste. Um grid ausente bloqueia a cobrança. A decisão complementa o manual experimental e não modifica o Futebol XL posicional. A condição física é opcional no cadastro, mas obrigatória antes de jogar. Energia e lesão são inteiros não negativos; risco 0 abaixo de 8 energias, de 1 a 8 a partir de 8.
+**Decisão expressa do usuário nesta revisão (Card Game, REGRA EM TESTE):** escolher o cobrador, não o local da cobrança (desde dev.10, também o goleiro atual). A API sorteia uniformemente uma das células indicadas no mapa do cobrador (se houver somente uma, utiliza-a diretamente). O goleiro cobre simultaneamente todas as células de seu mapa. Se a célula sorteada estiver coberta, defesa; caso contrário, gol. Não há d20, comparação de atributos, Energia ou teste de Risco pela cobrança. Para grids antigos, o sorteio ocorre no mapa original e depois a célula é convertida para o grid 4×6 (partidas novas); as coberturas convertidas são reunidas. Esta ordem é uma escolha técnica: preserva a equiprobabilidade das células impressas, mesmo se duas convergirem na conversão. A interpretação da conversão anterior permanece em teste. Um grid ausente bloqueia a cobrança. A decisão complementa o manual experimental e não modifica o Futebol XL posicional. A condição física é opcional no cadastro, mas obrigatória antes de jogar. Energia e lesão são inteiros não negativos; risco 0 abaixo de 8 energias, de 1 a 8 a partir de 8.
 
 `GET /players?team_id=...`, `GET /players?free=true`, `GET /players/{pid}`, `PATCH /players/{pid}`. Para mudar de equipe, não use PATCH: utilize `POST /players/{pid}/transfer` com `{"to_team_id":"ID_DESTINO","reason":"Transferência aprovada"}`. `to_team_id: null` libera o atleta. O histórico está em `GET /transfers`. Transferência de titular invalida a escalação padrão de origem; transferência de reserva remove-o da lista. A operação é administrativa: não autoriza nem calcula contratos, compensações, filtros geográficos, solidariedade ou orçamento.
 
@@ -105,6 +105,8 @@ Substitua pelos IDs reais. Um goleiro, 6–10 jogadores de linha e até cinco re
 
 **Os minutos são apenas exemplo técnico, não tabela oficial.** Informe a tabela correta da sua revisão. Há dez rodadas e dois tempos de cinco; o método de posse em cada tempo deve ser informado. A primeira base é 0. O intervalo mínimo de 5 minutos entre bases é uma validação técnica para comportar jogo brusco, infração, segundo amarelo, vermelho e cobrança. Se a cobrança coincidir com a base seguinte, a sequência de registro (`seq`) mantém a ordem dos eventos. Cada resposta inclui `id` e `version`; use sempre a versão mais recente.
 
+**Posse (dev.09):** `first_possession` aceita `home`, `away` ou `random`; `second_half_possession` aceita `home`, `away` ou `opposite`. `random` é resolvido uma única vez no início efetivo da partida (probabilidade 1/2 para cada lado), não na criação do rascunho. `opposite` atribui o segundo tempo ao outro lado da posse inicial. Na interface, selecionar Sortear sugere automaticamente a opção oposta, mas o segundo tempo continua configurável manualmente. Os valores concretos são persistidos; o evento `kickoff` possui `method: "random"` quando sorteado, com o resultado em `possession`. Partidas manuais anteriores mantêm o formato histórico do evento.
+
 ### 2. Preparar as equipes
 
 `PUT /matches/{mid}/prepare/home?version=0` (ou `away`):
@@ -139,12 +141,13 @@ Toda decisão usa `POST /matches/{mid}/commands`, por exemplo:
 | `renew` (novo fluxo) | `draw` | `{}`; compra a carta ou aplica desgaste se o deck já estiver vazio |
 | `discard` | `discard` | `{"discard":"ID"}`; uma das quatro cartas da mão, inclusive a comprada |
 | `renew` (legado) | `renew` | `{"discard":"ID"}` se houver deck; `{}` se vazio |
+| `replace_keeper` | `replace_keeper` | `{"player":"ID_DA_MAO"}`; recomposição do gol após expulsão, sem usar reserva |
 | `replace_expulsion` | `replace_expulsion` | `{"player":"ID_DESCARTE"}` |
 | `reorganize_penalty`, `reorganize_goal`, `reorganize_half` | `reorganize` | `{"hand":["ID1","ID2","ID3"]}`; repetir a mão se não quiser alterar |
-| `penalty` | `penalty` | `{"player":"ID_COBRADOR_DA_MAO"}` |
+| `penalty` | `penalty` | `{"player":"ID_COBRADOR"}` |
 | `choose_player` ou `choose` (legado), antes de qualquer escolha | `substitute` | `{"out":"ID_SAIDA","in":"ID_RESERVA"}` |
 
-A API decide os resultados e rola d12/d8 quando necessário. Duelo normal não usa dado. O jogo segue em fases; ações fora da fase, versões antigas e escolhas fora da mão são rejeitadas. Nas rodadas 1–7, a mão é renovada ou sofre desgaste coletivo quando não há deck; da 8 à 10, desgaste coletivo automático. O intervalo inicia a reorganização da mão. Após gol, a reorganização ocorre depois da renovação; antes do pênalti, ocorre antes da cobrança. Pênalti sorteia uma célula do mapa do batedor e compara com a cobertura integral do goleiro; não gera desgaste. Ao final, as condições dos relacionados são gravadas no cadastro, uma única vez. O placar de mesa e o placar oficial são distintos em WO.
+A API decide os resultados e rola d12/d8 quando necessário. Duelo normal não usa dado. O jogo segue em fases; ações fora da fase, versões desatualizadas e escolhas inelegíveis são rejeitadas. O goleiro atual pode ser selecionado para duelo e cobrança nas partidas com a regra dev.10. Nas rodadas 1–7, a mão é renovada ou sofre desgaste coletivo quando não há deck; da 8 à 10, desgaste coletivo automático. O intervalo inicia a reorganização da mão. Após gol, a reorganização ocorre depois da renovação; antes do pênalti, ocorre antes da cobrança. Pênalti sorteia uma célula do mapa do batedor e compara com a cobertura integral do goleiro; não gera desgaste. Ao final, as condições dos relacionados são gravadas no cadastro, uma única vez. O placar de mesa e o placar oficial são distintos em WO.
 
 `GET /matches` lista os jogos; `GET /matches/{mid}/audit` retorna o registro integral somente após finalizar ou cancelar. `POST /matches/{mid}/cancel` com `{"version":N,"reason":"motivo"}` cancela e libera as equipes sem gravar a condição final dos jogadores. Não existe desfazer parcial nesta versão.
 
@@ -188,7 +191,7 @@ Base: manual experimental Card Game v0.2 (06/12/2026), decisões posteriores rec
 - Jogo brusco pela equipe inicialmente perdedora, independentemente da posse; desde v0.7, empate abre jogo brusco para o defensor e mantém a posse original se o resultado final continuar empatado (partidas anteriores preservam a regra antiga). Bônus do d12 vale só no duelo; finalização usa resultado original. Contra-ataque interpretado operacionalmente como vitória de CTRL sem posse contra ATK; confirmar com a revisão final.
 - Ordem física provisória: calcular atributos antes do desgaste; testar Risco já ativo antes da energia normal, mas energia adicional do jogo brusco pode ativar o teste no mesmo lance. Resistência adiciona lesão sem recalcular resultados anteriores.
 - Advertência verbal registrada como sanção no minuto seguinte. WO preserva placar se a diferença contra o infrator já for de pelo menos três gols (desempate de gravidade pendente).
-- Pênalti sem grid conhecido do goleiro ou cobrador bloqueia a cobrança; não há cobertura fictícia. Goleiro improvisado tem -10 DEF na finalização normal. Expulsão de goleiro não é gerada pelas ações atualmente implementadas, que envolvem apenas jogadores de linha.
+- Pênalti sem grid conhecido do goleiro ou cobrador bloqueia a cobrança; não há cobertura fictícia. Goleiro improvisado tem -10 DEF na finalização normal. Desde dev.10, o goleiro pode atuar no duelo e ser expulso; veja a recomposição do gol na seção do Commit 10.
 - Sem forma na fórmula, sem estatísticas sazonais automáticas de Forma/Uso, sem suspensões futuras automáticas. Cartões da partida e eventos ficam registrados para integração posterior.
 - Limites de reservas/substituições informados por jogo, com teto técnico de 5. Sem motor de economia, inscrições, calendário, contratos ou competições; sem IA adversária, interface visual de campo ou multiplayer autenticado. Sem importação automática de elencos antigos.
 - Uma partida só pode ser iniciada se as duas escalações e condições forem válidas. O cadastro não pode ser alterado durante uma partida ativa das equipes. Nenhuma alteração modifica jogos encerrados.
@@ -313,3 +316,164 @@ Fichas gráficas de Energia (amarelo/raio), Risco (laranja/exclamação) e Lesã
 - Mapa desconhecido é identificado explicitamente, sem confundir com cobertura conhecida vazia. Mapas incompatíveis são sinalizados. Nenhuma regra esportiva, dado de cadastro ou schema SQLite foi alterado.
 
 **Validação v0.8:** 33 testes automatizados aprovados. Fluxo visual conferido no Chromium usando uma ponte de testes com a API real (o acesso HTTP direto é bloqueado pelo ambiente de teste). Foram verificadas a reorganização de ambas as equipes, a seleção de três cartas incluindo um descarte, a escolha final do batedor, a cobrança e o desaparecimento dos mapas após o lance.
+
+
+## v0.9.0-dev.01 — Commit 01: exclusão definitiva de jogadores
+
+`feat/editor-delete-player` — alteração administrativa, sem mudança nas regras de partida.
+
+Na tela **Jogadores** (inclusive ao abrir **Equipes → Elenco** ou filtrar agentes livres), use **Excluir**, marque a confirmação e clique em **Excluir definitivamente**. A ação remove a linha da tabela `players`, incluindo atributos, condição física e mapas. Não é uma transferência, não cria agente livre e não é reversível pela interface. Para liberar um atleta sem apagar seu cadastro, continue usando **Transferir → Agente livre**.
+
+- Endpoint `DELETE /players/{pid}`: retorna `200` com `id`, `deleted`, `default_lineup_affected`, `default_lineup_invalidated` e `updated_drafts`. ID inexistente retorna `404`; bloqueio de partida ativa retorna `409` e não altera dados. A API mantém o bloqueio administrativo de toda equipe em partida ativa, mesmo para jogadores não relacionados. Também verifica diretamente os snapshots de partidas em andamento.
+- Escalação padrão e preparações em rascunho: remove o jogador se a escalação continuar válida (um goleiro e ao menos seis jogadores de linha); caso contrário, limpa a escalação afetada, exigindo nova seleção. Remove as condições personalizadas correspondentes; ao limpar a escalação de rascunho, limpa também suas condições. Rascunhos afetados recebem nova versão para impedir edição concorrente com dados desatualizados.
+- Partidas encerradas e canceladas permanecem intactas, com snapshots de atletas e súmulas preservados. Exportações de cadastro não incluem o jogador excluído; exportações históricas mantêm referências anteriores. O histórico de transferências preserva seus registros, acrescentando `player_deleted: true` e `player_name` (nome do cadastro no momento da exclusão). Não se trata de um cadastro residual. Não são criadas transferências artificiais.
+- O esquema SQLite migra automaticamente e de forma transacional a tabela `transfers`: a coluna histórica `player_id` deixa de exigir a existência do cadastro atual. As demais chaves estrangeiras permanecem. A importação verifica a existência dos jogadores de partidas ativas e de transferências sem marcação de exclusão; snapshots encerrados/cancelados são independentes do cadastro atual. O formato administrativo continua `schema_version: 1`; os arquivos anteriores podem ser importados nesta versão. A v0.8 não foi projetada para importar arquivos novos contendo referências históricas a jogadores excluídos.
+
+**Atualização:** antes de iniciar esta versão, exporte um backup completo SQLite na v0.8 e guarde-o fora da pasta do programa. Encerre o servidor antigo, extraia o ZIP em nova pasta e copie o banco anterior para `data/tiki.sqlite3`. O servidor fará a migração no primeiro início. Para voltar à v0.8, use o backup anterior à migração (alterações posteriores não serão recuperadas nesse retorno).
+
+**Validação desta entrega:** 40 testes automatizados (33 anteriores + 7 novos), incluindo exclusão de agentes livres, escalações e rascunhos, exclusão do goleiro, bloqueio e atomicidade em partida ativa, preservação de canceladas/encerradas e transferências, restauração JSON/SQLite, migração de banco legado e rejeição de transferências órfãs sem marcação. JavaScript validado com `node --check web/app.js`. Fluxo de confirmação, cancelamento e exclusão pela interface conferido no Chromium com ponte para a API real; HTTP direto bloqueado pelo ambiente de testes. Nenhuma funcionalidade dos commits 02–12 foi implementada nesta entrega.
+
+
+## v0.9.0-dev.02 — Commit 02: exclusão de partidas do histórico
+
+`feat/history-delete-match` — alteração exclusivamente administrativa.
+
+Em **Partidas e histórico**, o botão **Excluir** aparece ao lado de **Abrir** apenas em partidas encerradas ou canceladas. O diálogo identifica o confronto, placar e estado. Marque a confirmação e pressione **Excluir definitivamente**; cancelar ou fechar o diálogo não modifica o banco. Para remover um rascunho ou uma partida em andamento, abra-a e use **Cancelar partida** antes de excluir.
+
+- `DELETE /matches/{mid}?version=N` retorna `200` com `id`, `deleted: true` e `previous_status`. Use a versão retornada por `GET /matches`. Partida inexistente: `404`; versão desatualizada ou estado não permitido: `409`; versão ausente ou inválida: `422`. Verificação e exclusão ocorrem na mesma transação de escrita.
+- Remove definitivamente a linha de `matches`, incluindo eventos, súmula, snapshots e auditoria. Não há desfazer pela interface. Equipes, jogadores, árbitros, escalações, transferências e demais partidas permanecem inalterados. As condições físicas já gravadas ao encerrar a partida não são revertidas.
+- Exportações administrativas posteriores não incluem a partida excluída; os endpoints da súmula e auditoria passam a retornar `404`. Arquivos previamente exportados não são alterados e podem restaurar a partida via importação administrativa, sujeita às validações existentes. Faça backup antes de excluir dados importantes.
+- Sem mudança no esquema SQLite, nas regras ou no motor de partidas. Compatível com o banco dev.01. Nenhum dos commits 03–12 foi antecipado.
+
+**Validação desta entrega:** 44 testes automatizados aprovados (40 anteriores + 4 novos), incluindo exclusão de partida encerrada, preservação dos demais dados e condições físicas, cancelamento obrigatório, controle de versão, ausência de registros em exportações novas e recuperação por backups anteriores. JavaScript validado com `node --check web/app.js`. Teste de interface no Chromium validou o filtro, a disponibilidade do botão por estado, confirmação obrigatória, cancelamento do diálogo, exclusão e atualização da lista; a comunicação foi feita por ponte para a API real porque o ambiente bloqueia navegação HTTP direta.
+
+
+## v0.9.0-dev.03 — Commit 03: ordenação por posição
+
+- `GET /players` (inclusive com filtros) e `GET /teams/{id}` (`roster`) exibem os jogadores na ordem GOL → DEF → MEI → ATA, usando a posição original cadastrada.
+- Dentro de cada posição, nomes são ordenados alfabeticamente, desconsiderando caixa e acentos na chave principal, com desempate determinístico por nome e ID.
+- A listagem geral, elencos, agentes livres, editor de escalação padrão e editor de preparação usam a mesma ordem; o resumo da preparação ordena linha e reservas separadamente. O goleiro escalado continua em seu campo próprio.
+- Não altera atributos, funções, condições físicas, ordem de escalações salvas, decks, exportações históricas ou regras. Ao editar uma escalação, os atletas que permanecem na mesma função mantêm sua ordem interna; novos atletas entram ao final do grupo.
+- Sem migração adicional do banco. Não inclui os atributos adicionais ou listas dinâmicas previstos nos commits seguintes.
+
+**Validação desta entrega:** 47 testes automatizados aprovados (44 anteriores + 3 novos). Os novos testes cobrem listagens e filtros, edição de posição, transferência e preservação do estado de partidas e escalações. JavaScript validado com `node --check web/app.js`. No Chromium, usando uma ponte para a API real (navegação HTTP direta bloqueada no ambiente), foram verificados elenco, busca, escalação padrão, resumo da preparação e editor de preparação, inclusive salvamento sem reordenar a escalação persistida.
+
+
+## v0.9.0-dev.04 — Commit 04: atributos na escalação
+
+- O editor de escalação padrão mostra posição original e os valores impressos DEF, CTRL, ATK e OVR em colunas separadas, inclusive para atletas não relacionados. OVR ausente aparece como `—`; zero e valores acima de 300 são exibidos integralmente.
+- No editor de preparação e no resumo das duas equipes, os atributos impressos permanecem visíveis e os ajustados aparecem abaixo, em verde. As condições específicas da partida prevalecem sobre o cadastro. O resumo apresenta também Energia/Lesão/Risco (E/L/R).
+- A prévia responde imediatamente à mudança de função e condição física (inclusive preenchimento de desconhecidos com zero), usando os redutores vigentes: `atributo - 2*energia - 5*lesão - penalidade_posicional`. Goleiro de ofício na linha: −10 nos três atributos; atleta de linha no gol: −10 DEF. Para a função de goleiro, apenas DEF ajustada é aplicável. Para reservas e não relacionados, a prévia usa somente o redutor físico, pois a função em campo ainda não foi definida. Risco não reduz os atributos diretamente.
+- Condições desconhecidas, incompletas ou inválidas (inclusive incompatibilidade entre Energia e Risco) não geram estimativas ajustadas. Ao limpar todos os campos, usa-se a condição cadastrada quando conhecida, conforme o comportamento de salvamento existente. OVR nunca sofre redutores.
+- Não altera a composição, ordem, regras, validações da API, esquema SQLite nem estados das partidas. O cálculo na interface é apenas uma prévia visual; a resolução continua no motor de partidas. Alterações de condições na preparação não modificam o cadastro. A escalação dinâmica em três listas fica para o Commit 05; a horizontalização geral fica para o Commit 08.
+
+**Validação:** 47 testes de regressão da API e um novo teste automatizado de interface no Chromium (48 testes aprovados neste ambiente). O teste de interface usa a API real via TestClient, compara a prévia à função de cálculo do motor e verifica valores impressos, OVR ausente/zero/acima de 300, improvisação, Risco, condições inválidas/desconhecidas, persistência e preservação da ordem interna e do cadastro. Sintaxe JavaScript validada com `node --check web/app.js`. Para repetir o teste de interface, instale opcionalmente `playwright` e Chromium e execute `python -m pytest -q tests/test_lineup_ui.py` (se necessário, defina `TIKI_CHROMIUM` para o executável). Sem essas dependências, o teste de interface é ignorado; o restante da suíte não depende delas.
+
+
+## v0.9.0-dev.05 — Commit 05: escalação dinâmica
+
+- O editor de escalação padrão e o editor de preparação da partida possuem três listas: **Titulares**, **Reservas** e **Não relacionados**. Cada atleta aparece uma única vez, na lista correspondente à função selecionada. Dentro de cada lista a ordem segue a posição impressa GOL → DEF → MEI → ATA e o nome.
+- O dropdown permite escolher Goleiro, Titular de linha, Reserva ou Não relacionado. Mover o atleta atualiza imediatamente a lista, os contadores e a prévia de atributos, sem perder os valores físicos digitados.
+- Opcionalmente, arraste pela alça ⠿ à esquerda do nome até o cabeçalho da lista de destino (inclusive listas vazias). Arrastar para Titulares atribui a função de linha, exceto quando o jogador já está nessa lista, caso em que não altera a função. A escolha de goleiro é explícita pelo dropdown; não há troca automática de goleiro. O dropdown permanece como alternativa para teclado e dispositivos sem arrastar e soltar.
+- O contador informa quantidades e inconsistências: exatamente um goleiro, de seis a dez titulares de linha e o limite de reservas (cinco na escalação padrão ou o limite definido para a partida). Estados temporariamente inválidos são permitidos durante a edição, mas não podem ser salvos. A API continua validando a escalação.
+- Salvar conserva a ordem interna anterior dos atletas que mantiveram a função. Cancelar descarta as alterações locais. A preparação não altera a escalação padrão ou as condições físicas do cadastro.
+- Preserva os atributos impressos e ajustados do Commit 04. Não altera regras, motor de partidas, esquema SQLite, formato de importação/exportação ou súmulas. As três listas são dispostas verticalmente para manter os atributos e os campos E/L/R legíveis. A horizontalização da mesa será tratada separadamente no Commit 08.
+
+**Validação:** testes de interface Chromium via TestClient (API real) cobrem dropdown, movimentação por arrastar, listas vazias, contadores, troca explícita de goleiro, limites, cancelamento, persistência e condições físicas. O teste anterior de atributos passa a verificar a ordenação dentro de cada grupo, em vez da tabela única. Sintaxe JavaScript verificada com `node --check web/app.js`.
+
+Suíte completa: 49 testes aprovados (47 de API e 2 de interface). A execução completa registrou um aviso de encerramento do Playwright depois das asserções; os dois testes de interface foram repetidos após aguardar o término das operações assíncronas e passaram sem esse aviso.
+
+
+## v0.9.0-dev.06 — Commit 06: escalação na súmula
+
+- A súmula TXT contém a seção `ESCALAÇÕES INICIAIS` antes dos eventos, separando mandante e visitante, goleiro escalado, titulares de linha e reservas; indica posição original e quantidade de relacionados. A súmula JSON inclui `lineups.home` e `lineups.away`, cada um com `goalkeeper` (objeto), `outfield` e `reserves` (listas). Cada atleta tem `id`, `name` e `position`.
+- A API de visualização da partida expõe a mesma informação em `initial_lineups`. Na súmula web, a seção é recolhível, inicialmente fechada durante a partida e aberta após o encerramento ou cancelamento de uma partida iniciada.
+- Utiliza exclusivamente as escalações efetivas e o snapshot de atletas armazenados no início da partida (`lineups` e `initial_players`), nunca a escalação padrão atual nem as zonas de jogo. Preserva o goleiro inicial mesmo que substituído, o banco original e os nomes/posições históricos. Atletas não relacionados não são listados; não expõe mãos, ordem do deck ou escolhas pendentes.
+- Em rascunhos ou cancelamentos antes do início, `lineups` é `null`: não houve escalação efetiva. Partidas antigas com snapshots existentes passam a mostrar a nova seção ao consultar/exportar; não se reescrevem eventos ou registros nem arquivos já baixados. Não há migração de banco, mudança no motor ou alteração de regra esportiva.
+- Exemplos TXT/JSON gerados pelo motor nesta versão em `examples/` (dados fictícios). Validação: 52 testes da suíte (49 anteriores + 3 de backend) aprovados, mais 1 novo teste Chromium aprovado separadamente, total de 53 testes. O teste web usa ponte com TestClient e a API real.
+
+
+## v0.9.0-dev.07 — Commit 07: menu lateral recolhível
+
+- O botão **Ocultar menu** no cabeçalho recolhe completamente a barra lateral e libera sua coluna para o conteúdo. **Mostrar menu** restaura a barra. Disponível em todas as páginas, inclusive partidas; funciona por teclado e em telas estreitas.
+- A preferência é gravada no `localStorage` da origem do navegador; o padrão é menu aberto. Se o armazenamento estiver bloqueado, a alternância ainda funciona na sessão atual. A preferência não integra os backups da campanha.
+- Alternar o menu não atualiza a página, não envia requisições à API e não altera a seleção de cartas, os eventos, o estado privado ou as condições da partida.
+- Sem migração ou mudança de regra. A horizontalização interna da mesa é reservada ao Commit 08.
+- Teste opcional: `python -m pytest tests/test_sidebar_ui.py -q` com Playwright e Chromium. No ambiente de desenvolvimento, a navegação HTTP é bloqueada: o teste usa ponte para a API real e simulação síncrona do armazenamento local para verificar gravação e restauração da preferência.
+
+
+## v0.9.0-dev.08 — Commit 08: horizontalização da mesa
+
+- A mesa em andamento ocupa toda a largura disponível. As duas equipes ficam lado a lado, cada uma com os contadores de deck, descarte e mão, goleiro (DEF impressa e ajustada) e jogador ativo. Placar e minutos-base no topo; mão, ações e substituição abaixo; súmula em coluna independente à direita. O menu recolhível do Commit 07 continua disponível.
+- A súmula possui rolagem própria no modo desktop (viewport a partir de 1100 × 700); as escalações iniciais ficam dentro dessa área. O estado da expansão é preservado durante escolhas locais. A mesa permite rolagem normal quando necessário em telas menores, zoom elevado ou conteúdo excepcionalmente longo, evitando cortar comandos.
+- A mão e a pilha de descarte durante reorganizações são paginadas em grupos de quatro cartas; as escolhas permanecem selecionadas ao navegar entre páginas. A passagem de controle continua ocultando as mãos. Os mapas de pênalti ficam junto da mão, com a cobertura do goleiro adversário disponível. A consulta de reservas e goleiro abre uma janela de leitura, preservando a seleção.
+- Não há migração de banco, mudanças de regras, eventos exportados ou estados esportivos. Apenas interface, documentação e versão informativa da API/exportação foram alteradas.
+- Validação: 55 testes aprovados em quatro execuções separadas (50 backend, 3 de escalação/súmula, 1 do menu e 1 novo de layout). O novo teste utiliza Chromium com ponte para a API real (TestClient); verifica viewports de 1366 × 768 e 1920 × 1080, paginação e mapas de pênalti, menu aberto/recolhido, consulta de reservas, seleção persistente e fallback para 390 px. Para repetir: `python -m unittest discover -s tests -p test_widescreen_ui.py` (Playwright e Chromium opcionais).
+
+
+## v0.9.0-dev.09 — Commit 09: sorteio da posse inicial
+
+**REGRA EM TESTE — complementa a escolha manual de posse.**
+
+- Opção Sortear na configuração da partida, com 50% de chance para cada equipe. O sorteio usa `SystemRandom.choice`, após as validações iniciais e dentro da transação de início.
+- Posse no segundo tempo: escolha manual ou oposta à inicial. A UI sugere a opção oposta quando se escolhe Sortear; o usuário pode alterá-la. Não altera a prioridade de seleção de atleta/ação do visitante.
+- Rascunhos registram apenas a configuração; iniciar resolve a posse e grava o resultado. A súmula web, TXT e JSON identifica o sorteio no evento de início (0'). A abertura, exportação e importação de uma partida iniciada não sorteiam novamente.
+- Importação JSON/SQLite aceita rascunhos com opções ainda pendentes e exige valores concretos em partidas iniciadas. Nenhuma migração do esquema SQLite. Backups com novas opções de rascunho requerem dev.09 ou posterior para importação.
+- O motor só mudou na inicialização; as demais regras e o layout horizontal da mesa permanecem como na dev.08.
+- Validação: 60 testes aprovados em cinco execuções separadas (54 API e 6 de interface). Quatro novos na API (ambos os resultados, intervalo, escolhas manuais, falha de início, persistência e importação) e um novo teste Chromium via ponte com a API real (`python -m unittest discover -s tests -p test_kickoff_ui.py`).
+
+## v0.9.0-dev.10 — Commit 10: participação ativa do goleiro
+
+**REGRA EM TESTE — complementa a seleção de jogadores ativos e cobradores.** O goleiro atual (de ofício ou improvisado) pode ser selecionado além das três cartas da mão. A interface identifica a quarta opção como `Goleiro · fora da mão`. O goleiro não muda de zona, continua defendendo e não participa da compra, descarte ou reorganização da mão. A seleção e a ação seguem a ordem vigente: visitante primeiro, mandante depois.
+
+Interpretações operacionais para aprovação no playtest:
+
+- Quando atua no duelo, o atleta exerce uma função de linha: `atributo - 2*energia - 5*lesão - 10` se GOL de ofício; sem redutor posicional se originalmente de linha. Quando defende uma finalização, usa a função de goleiro, com as penalidades anteriores. O goleiro pode finalizar como qualquer outro ativo. Não fica uma meta vazia.
+- O desgaste e os testes de risco do duelo são os mesmos dos outros ativos. Se o goleiro também defender uma finalização no mesmo lance, essa é uma segunda intervenção e gera o desgaste normal adicional. A renovação da mão e o desgaste coletivo continuam limitados às cartas da mão.
+- O goleiro pode cobrar com seu mapa cadastrado (inclusive se improvisado no gol); não há redutor posicional, teste de risco ou desgaste pela cobrança. Durante a reorganização para pênalti seu mapa aparece como carta somente de consulta; na escolha final, pode ser selecionado. A API retorna `penalty_preview.keeper_shooter` com `player` e `map`, somente ao atacante em sua vez. Os outros mapas e a conversão dos grids permanecem iguais.
+- Expulsão do goleiro: remove definitivamente o atleta das zonas ativas. Se restarem menos de sete em campo, aplica WO imediatamente, sem cobrar o pênalti pendente. Caso contrário, o comando `replace_keeper` promove um atleta da mão a goleiro; recompõe-se a mão com um descarte escolhido (`replace_expulsion`) ou, se vazio, com a carta do topo do deck. A expulsão não é uma substituição: não entra reserva, não se gasta limite. O novo goleiro defende o pênalti, desde que tenha mapa conhecido; continua valendo o bloqueio de cobrança quando o mapa não foi cadastrado. A súmula registra `keeper_reassignment`; a escalação inicial não muda. Durante essa fase a Defesa é mostrada como indisponível, pois o gol está aguardando recomposição.
+- A regra é identificada por `keeper_rules_version: 2`. Partidas iniciadas anteriormente, sem esse marcador, continuam com as regras antigas; rascunhos ainda não iniciados passam à regra nova ao iniciar. A importação aceita o novo estado de recomposição e escolhas do goleiro. Sem migração SQLite. Backups com os novos estados exigem dev.10 ou posterior.
+
+Nenhuma alteração às regras de prorrogação ou disputa de pênaltis (commits 11 e 12).
+
+**Validação:** 67 testes aprovados em seis execuções separadas (60 API, 7 interface). Chromium com API real via ponte de testes: seleção de ambos os goleiros, visualização e seleção do cobrador, regressão da mesa em 1366×768 e 1920×1080. A recomposição após expulsão foi testada pela API, inclusive restauração JSON/SQLite, não por um fluxo completo no navegador. `node --check web/app.js` aprovado.
+
+## v0.9.0-dev.10.1 — Correção do Commit 10
+
+A posse determina as ações de qualquer jogador ativo, inclusive o goleiro de ofício ou improvisado: com posse, **ATK ou CTRL**; sem posse, **DEF ou CTRL**. A Defesa permanente na zona do gol serve apenas para defender finalizações, não constitui uma ação de duelo. A API centraliza a lista de ações válidas e disponibiliza os valores ajustados das ações do atleta revelado; a interface usa essa lista e distingue a Defesa no gol dos atributos de duelo. Mantidos os redutores posicionais, a ordem de escolhas e as demais regras do Commit 10. Nenhuma migração necessária.
+
+Validação específica da correção: 12 testes da API relacionados ao goleiro (incluindo quatro combinações de posse e ação no novo teste), um teste Chromium com API real via ponte e verificação de sintaxe JavaScript passaram. A execução integral da suíte não concluiu na primeira tentativa.
+
+
+## v0.9.0-dev.11 — Commit 11: prorrogação opcional
+
+**REGRA EM TESTE, proposta para playtest.** O manual experimental deixa o desempate em aberto; esta implementação não altera o Futebol XL consolidado nem o regulamento de competições.
+
+- Por padrão a partida continua com dez rodadas. Na criação, `extra_time_enabled: true` habilita quatro rodadas extras, exclusivamente em caso de empate no fim da décima rodada. Se houver vencedor ou WO, não há prorrogação.
+- `extra_time_minutes` aceita quatro inteiros (ex.: `[90,98,105,113]`). Se omitido ou nulo, o primeiro é o maior entre 90 e o último minuto-base regulamentar + 5; os seguintes são +8, +15 e +23 em relação ao primeiro. Intervalo mínimo de cinco minutos. Com a opção desabilitada, o campo deve ser nulo ou omitido.
+- Dois tempos de duas rodadas. No início da prorrogação, a posse é sorteada uma única vez; no segundo tempo extra a equipe oposta recebe a bola. Reorganização das mãos antes de cada tempo extra, com as regras atuais de bola parada.
+- Nenhum novo embaralhamento, reinício de desgaste, anulação de sanções ou reposição de reservas. Mantêm-se as zonas, condições físicas, cartões, jogadores expulsos, limite e contagem de substituições. Após cada rodada extra, inclusive a última, aplica-se o desgaste coletivo já obrigatório desde a rodada 8; sem compra e descarte. Gol não encerra antecipadamente a prorrogação.
+- O placar acumulado inclui os gols dos tempos extras; `regulation_score` preserva o placar ao término normal da rodada 10. Se houver WO antes disso, o placar regulamentar não é inventado. O JSON de súmula registra `extra_time_played` e a configuração; os eventos de início e intervalo da prorrogação e fim regulamentar aparecem em ambos os formatos e na mesa. Os minutos dos eventos seguem a cronologia de minutos-base e lances existentes, não um novo relógio corrido.
+- Ao final da rodada 14, empate permanece empate nesta versão. Disputa de pênaltis será objeto do Commit 12.
+- Estados já iniciados e rascunhos antigos sem opção permanecem com dez rodadas. SQLite sem migração; exportação/importação de partidas extras compatível com dev.11, não com versões anteriores.
+
+Na tela Nova partida, selecione **Prorrogação em caso de empate → Sim** e, opcionalmente, informe os quatro minutos. A preparação mostra a configuração; a mesa identifica 1º e 2º tempos extras. A interface de posse e as regras do goleiro permanecem as da dev.10.1.
+
+Testes: quatro novos da API e um novo de interface (Chromium com ponte para API real). Testes cobrem empate e vencedor regulamentar, desativação, configuração inválida, continuidade após gol extra, restauração de backups JSON e SQLite, sorteio único, posse oposta, desgaste e eventos de súmula.
+
+
+## v0.9.0-dev.12 — Commit 12: disputa de pênaltis opcional
+
+**REGRA EM TESTE — proposta de desempate, complementar ao tempo regulamentar e à prorrogação da dev.11.** Não altera o pênalti durante a partida, o manual consolidado do Futebol XL nem o regulamento de gestão. Aguarda aprovação no playtest.
+
+- Na criação de partida, `shootout_enabled: true` habilita a disputa após empate no último período configurado: rodada 10 sem prorrogação ou rodada 14 com prorrogação. Padrão `false`; se houver vencedor em campo ou WO, não se inicia a disputa. As duas opções são independentes.
+- Sorteia-se uma vez quem cobra primeiro; as cobranças alternam entre equipes. Série inicial de até cinco por equipe, encerrada antes se a diferença for irrecuperável. Se houver empate após cinco de cada lado, segue-se uma cobrança por lado até haver diferença após igual número de cobranças. Não há gol de ouro nem limite artificial para as séries extras.
+- Todos os atletas em campo ao término do jogo podem cobrar, inclusive goleiros, cartas na mão, no descarte e no deck. Reservas não utilizados, substituídos e expulsos não podem cobrar. A lista é ordenada por nome, sem mostrar a ordem secreta do deck. Cada atleta cobra uma vez antes de qualquer repetição; depois inicia-se novo ciclo. Se o número de atletas for diferente, a equipe maior escolhe atletas de linha para excluir da disputa até igualar os totais (não altera a escalação inicial, nem equivale a substituição ou expulsão). O goleiro atual permanece elegível e defende todas as cobranças.
+- A resolução reutiliza os mapas de pênalti (4 × 6 e conversão de cartas antigas). Uma célula de acerto original é sorteada equiprovavelmente; defesa se coberta, gol caso contrário. Nenhum redutor, teste de Risco, desgaste, reorganização de mão ou substituição adicional. Mapa ausente ou incompatível impede a respectiva cobrança; não se inventa mapa alternativo. Confira os mapas de todos os potenciais cobradores e goleiros antes da partida. Se a disputa ficar sem cobrança válida, o usuário pode cancelar; não há desempate artificial, inclusive se todas as cobranças forem indefinidamente convertidas ou defendidas.
+- A interface mostra o placar de campo separado do placar da disputa, quem cobra, os mapas dos atletas elegíveis (quatro por página) e o mapa do goleiro adversário. O vencedor e o placar da disputa aparecem também no histórico.
+- `score` e `official_score` mantêm os gols em campo. `shootout.score` e `shootout.winner` registram resultado e vencedor do desempate; a lista `/matches` expõe `shootout_score` e `shootout_winner`. Não somar os gols da disputa aos gols da partida. As súmulas TXT/JSON incluem cada cobrança, a célula, o resultado, a ordem, os participantes e o vencedor. O minuto da disputa é uma referência pós-jogo (90' ou 120', ou último minuto registrado se posterior); o número da cobrança determina sua ordem, sem simular minutos corridos.
+- Comandos versionados `shootout_reduce` e `shootout_kick`, ambos com `data.player`, aceitos apenas na vez e fase corretas. O estado integral é persistido; backups JSON/SQLite preservam o sorteio, as exclusões, a ordem de cobranças, os placares e o próximo jogador a cobrar. Sem migração SQLite. Estados antigos sem opção continuam funcionando; backups com disputa exigem dev.12 ou posterior.
+
+Na tela **Nova partida**, selecione **Disputa de pênaltis em caso de empate → Sim**. Configure a prorrogação separadamente. Após o empate, use as cartas e mapas para escolher cada cobrador. A disputa aparece como fase própria e não modifica os minutos-base do jogo.
+
+Validação: 65 testes anteriores da API, 4 novos de disputa (vitória antecipada, seleção e exclusões, restauração, morte súbita/ciclo, vitória regulamentar), 8 testes anteriores de interface e 1 novo de interface com Chromium e ponte para a API real. Total: 78 testes em execuções separadas. O teste visual da disputa cobre o formulário, a transição sem prorrogação, paginação, mapas 4 × 6, placar separado e primeira cobrança, em 1366 × 768; a disputa completa e a equalização foram verificadas pela API, não integralmente pelo navegador.

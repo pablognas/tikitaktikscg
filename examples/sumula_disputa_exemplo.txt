@@ -1,0 +1,131 @@
+TIKI-TAKTIKS CARD GAME — SÚMULA DE EVENTOS
+Partida: 2a7972ac95594b509c9251270462e9f5 | Revisão: 89
+home x away
+Competição: Não informada
+Árbitro: Teste extra
+Estado: finished
+Placar de mesa: 0 x 0
+Placar oficial: 0 x 0
+Disputa de pênaltis: 3 x 0
+Vencedor nos pênaltis: home
+
+ESCALAÇÕES INICIAIS
+
+home — Mandante
+Titulares (7):
+  Goleiro: home-0 (GOL)
+  Linha:
+    - home-1 (ATA)
+    - home-2 (ATA)
+    - home-3 (ATA)
+    - home-4 (ATA)
+    - home-5 (ATA)
+    - home-6 (ATA)
+Reservas (1):
+  - home-7 (ATA)
+
+away — Visitante
+Titulares (7):
+  Goleiro: away-0 (GOL)
+  Linha:
+    - away-1 (ATA)
+    - away-2 (ATA)
+    - away-3 (ATA)
+    - away-4 (ATA)
+    - away-5 (ATA)
+    - away-6 (ATA)
+Reservas (1):
+  - away-7 (ATA)
+
+EVENTOS (ordem de registro)
+00' | R01 | #001 | Início da partida — {"possession": "home"}
+00' | R01 | #002 | Jogador ativo revelado — away: away-5
+00' | R01 | #003 | Jogador ativo revelado — home: home-5
+00' | R01 | #004 | Escolha dos jogadores — home: home-5 (Ataque) | away: away-5 (Defesa)
+01' | R01 | #005 | Duelo — {"winner": "home", "results": {"home": 90, "away": 50}, "players": {"home": "home-5", "away": "away-5"}, "actions": {"home": "ATK", "away": "DEF"}}
+02' | R01 | #006 | Finalização recusada — {"side": "home"}
+02' | R01 | #007 | Renovação da mão — {"side": "away"}
+02' | R01 | #008 | Renovação da mão — {"side": "home"}
+09' | R02 | #009 | Jogador ativo revelado — away: away-5
+09' | R02 | #010 | Jogador ativo revelado — home: home-5
+09' | R02 | #011 | Escolha dos jogadores — home: home-5 (Ataque) | away: away-5 (Defesa)
+10' | R02 | #012 | Duelo — {"winner": "home", "results": {"home": 88, "away": 48}, "players": {"home": "home-5", "away": "away-5"}, "actions": {"home": "ATK", "away": "DEF"}}
+11' | R02 | #013 | Finalização recusada — {"side": "home"}
+11' | R02 | #014 | Renovação da mão — {"side": "away"}
+11' | R02 | #015 | Renovação da mão — {"side": "home"}
+18' | R03 | #016 | Jogador ativo revelado — away: away-5
+18' | R03 | #017 | Jogador ativo revelado — home: home-5
+18' | R03 | #018 | Escolha dos jogadores — home: home-5 (Ataque) | away: away-5 (Defesa)
+19' | R03 | #019 | Duelo — {"winner": "home", "results": {"home": 86, "away": 46}, "players": {"home": "home-5", "away": "away-5"}, "actions": {"home": "ATK", "away": "DEF"}}
+20' | R03 | #020 | Finalização recusada — {"side": "home"}
+20' | R03 | #021 | Renovação da mão — {"side": "away"}
+20' | R03 | #022 | Renovação da mão — {"side": "home"}
+27' | R04 | #023 | Jogador ativo revelado — away: away-5
+27' | R04 | #024 | Jogador ativo revelado — home: home-5
+27' | R04 | #025 | Escolha dos jogadores — home: home-5 (Ataque) | away: away-5 (Defesa)
+28' | R04 | #026 | Duelo — {"winner": "home", "results": {"home": 84, "away": 44}, "players": {"home": "home-5", "away": "away-5"}, "actions": {"home": "ATK", "away": "DEF"}}
+29' | R04 | #027 | Finalização recusada — {"side": "home"}
+29' | R04 | #028 | Desgaste coletivo — {"side": "away", "players": ["away-5", "away-2", "away-4"]}
+29' | R04 | #029 | Desgaste coletivo — {"side": "home", "players": ["home-5", "home-4", "home-1"]}
+36' | R05 | #030 | Jogador ativo revelado — away: away-5
+36' | R05 | #031 | Jogador ativo revelado — home: home-5
+36' | R05 | #032 | Escolha dos jogadores — home: home-5 (Ataque) | away: away-5 (Defesa)
+37' | R05 | #033 | Duelo — {"winner": "home", "results": {"home": 80, "away": 40}, "players": {"home": "home-5", "away": "away-5"}, "actions": {"home": "ATK", "away": "DEF"}}
+38' | R05 | #034 | Finalização recusada — {"side": "home"}
+38' | R05 | #035 | Desgaste coletivo — {"side": "away", "players": ["away-5", "away-2", "away-4"]}
+38' | R05 | #036 | Desgaste coletivo — {"side": "home", "players": ["home-5", "home-4", "home-1"]}
+45' | R06 | #037 | Início do segundo tempo — {"possession": "away"}
+45' | R06 | #038 | Reorganização da mão — {"side": "away", "reason": "reorganize_half"}
+45' | R06 | #039 | Reorganização da mão — {"side": "home", "reason": "reorganize_half"}
+45' | R06 | #040 | Jogador ativo revelado — away: away-5
+45' | R06 | #041 | Jogador ativo revelado — home: home-5
+45' | R06 | #042 | Escolha dos jogadores — home: home-5 (Defesa) | away: away-5 (Ataque)
+46' | R06 | #043 | Duelo — {"winner": "away", "results": {"away": 46, "home": 36}, "players": {"away": "away-5", "home": "home-5"}, "actions": {"away": "ATK", "home": "DEF"}}
+47' | R06 | #044 | Finalização recusada — {"side": "away"}
+47' | R06 | #045 | Desgaste coletivo — {"side": "away", "players": ["away-5", "away-2", "away-4"]}
+47' | R06 | #046 | Desgaste coletivo — {"side": "home", "players": ["home-5", "home-4", "home-1"]}
+54' | R07 | #047 | Jogador ativo revelado — away: away-5
+54' | R07 | #048 | Jogador ativo revelado — home: home-5
+54' | R07 | #049 | Escolha dos jogadores — home: home-5 (Defesa) | away: away-5 (Ataque)
+55' | R07 | #050 | Teste de Risco — {"player": "away-5", "die": 5, "risk_before": 2, "injury_added": 0}
+55' | R07 | #051 | Teste de Risco — {"player": "home-5", "die": 1, "risk_before": 2, "injury_added": 2}
+55' | R07 | #052 | Duelo — {"winner": "away", "results": {"away": 44, "home": 34}, "players": {"away": "away-5", "home": "home-5"}, "actions": {"away": "ATK", "home": "DEF"}}
+56' | R07 | #053 | Finalização recusada — {"side": "away"}
+56' | R07 | #054 | Desgaste coletivo — {"side": "away", "players": ["away-5", "away-2", "away-4"]}
+56' | R07 | #055 | Desgaste coletivo — {"side": "home", "players": ["home-5", "home-4", "home-1"]}
+63' | R08 | #056 | Jogador ativo revelado — away: away-5
+63' | R08 | #057 | Jogador ativo revelado — home: home-5
+63' | R08 | #058 | Escolha dos jogadores — home: home-5 (Defesa) | away: away-5 (Ataque)
+64' | R08 | #059 | Teste de Risco — {"player": "away-5", "die": 3, "risk_before": 4, "injury_added": 2}
+64' | R08 | #060 | Teste de Risco — {"player": "home-5", "die": 8, "risk_before": 4, "injury_added": 0}
+64' | R08 | #061 | Duelo — {"winner": "away", "results": {"away": 42, "home": 22}, "players": {"away": "away-5", "home": "home-5"}, "actions": {"away": "ATK", "home": "DEF"}}
+65' | R08 | #062 | Finalização recusada — {"side": "away"}
+65' | R08 | #063 | Desgaste coletivo — {"side": "away", "players": ["away-5", "away-2", "away-4"]}
+65' | R08 | #064 | Desgaste coletivo — {"side": "home", "players": ["home-5", "home-4", "home-1"]}
+72' | R09 | #065 | Jogador ativo revelado — away: away-5
+72' | R09 | #066 | Jogador ativo revelado — home: home-5
+72' | R09 | #067 | Escolha dos jogadores — home: home-5 (Defesa) | away: away-5 (Ataque)
+73' | R09 | #068 | Teste de Risco — {"player": "away-5", "die": 6, "risk_before": 6, "injury_added": 1}
+73' | R09 | #069 | Teste de Risco — {"player": "home-5", "die": 2, "risk_before": 6, "injury_added": 5}
+73' | R09 | #070 | Duelo — {"winner": "away", "results": {"away": 30, "home": 20}, "players": {"away": "away-5", "home": "home-5"}, "actions": {"away": "ATK", "home": "DEF"}}
+74' | R09 | #071 | Finalização recusada — {"side": "away"}
+74' | R09 | #072 | Desgaste coletivo — {"side": "away", "players": ["away-5", "away-2", "away-4"]}
+74' | R09 | #073 | Desgaste coletivo — {"side": "home", "players": ["home-5", "home-4", "home-1"]}
+81' | R10 | #074 | Jogador ativo revelado — away: away-5
+81' | R10 | #075 | Jogador ativo revelado — home: home-5
+81' | R10 | #076 | Escolha dos jogadores — home: home-5 (Defesa) | away: away-5 (Ataque)
+82' | R10 | #077 | Teste de Risco — {"player": "away-5", "die": 1, "risk_before": 8, "injury_added": 8}
+82' | R10 | #078 | Teste de Risco — {"player": "home-5", "die": 4, "risk_before": 8, "injury_added": 5}
+82' | R10 | #079 | Duelo — {"winner": "away", "results": {"away": 23, "home": -7}, "players": {"away": "away-5", "home": "home-5"}, "actions": {"away": "ATK", "home": "DEF"}}
+83' | R10 | #080 | Finalização recusada — {"side": "away"}
+83' | R10 | #081 | Desgaste coletivo — {"side": "away", "players": ["away-5", "away-2", "away-4"]}
+83' | R10 | #082 | Desgaste coletivo — {"side": "home", "players": ["home-5", "home-4", "home-1"]}
+90' | R10 | #083 | Início da disputa de pênaltis — Primeira cobrança: home
+90' | R10 | #084 | Cobrança da disputa — #1 home-0 x away-0 — GOL; célula [1, 1]; disputa 1 x 0
+90' | R10 | #085 | Cobrança da disputa — #2 away-0 x home-0 — DEFESA; célula [1, 2]; disputa 1 x 0
+90' | R10 | #086 | Cobrança da disputa — #3 home-1 x away-0 — GOL; célula [1, 1]; disputa 2 x 0
+90' | R10 | #087 | Cobrança da disputa — #4 away-1 x home-0 — DEFESA; célula [1, 2]; disputa 2 x 0
+90' | R10 | #088 | Cobrança da disputa — #5 home-2 x away-0 — GOL; célula [1, 1]; disputa 3 x 0
+90' | R10 | #089 | Cobrança da disputa — #6 away-2 x home-0 — DEFESA; célula [1, 2]; disputa 3 x 0
+90' | R10 | #090 | Fim da disputa de pênaltis — 3 x 0 — Vencedor: home
+90' | R10 | #091 | Fim da partida — {"score": {"home": 0, "away": 0}, "official_score": {"home": 0, "away": 0}, "shootout_score": {"away": 0, "home": 3}, "winner": "home"}

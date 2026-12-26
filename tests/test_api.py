@@ -498,4 +498,550 @@ class ApiTests(unittest.TestCase):
         r=self.call('POST',f'/players/{pid}/transfer',{'to_team_id':t,'reason':'teste'}); self.assertEqual(r['player']['team_id'],t)
         m=self.draft(); self.call('POST',f'/matches/{m["id"]}/start',{'version':0},422)
 
+    def test_delete_free_agent_is_permanent(self):
+        p=self.call('POST','/players',{'name':'Duplicado','position':'ATA','atk':90,'ctrl':80,'defense':70,'penalty_shot':[[1,6]],'condition':ZERO},201)
+        pid=p['id']; self.assertTrue(self.call('DELETE',f'/players/{pid}')['deleted'])
+        self.call('GET',f'/players/{pid}',status=404)
+        self.call('DELETE',f'/players/{pid}',status=404)
+        self.assertEqual(self.call('GET','/players?free=true'),[])
+        self.assertEqual(self.call('GET','/data/export?scope=players')['data']['players'],[])
+        with transaction(self.path) as db:
+            self.assertEqual(db.execute('SELECT count(*) FROM players WHERE id=?',(pid,)).fetchone()[0],0)
+
+    def test_delete_updates_default_and_draft_lineups(self):
+        self.seed(n=7); tid=self.teams['home']; ids=self.ids['home']; m=self.draft(new_flow=True)
+        ls=m['preparation']['home']['lineup']; m=self.call('PUT',f'/matches/{m["id"]}/prepare/home?version={m["version"]}',{'lineup':ls,'conditions':{ids[-1]:ZERO,ids[1]:ZERO,ids[2]:ZERO}})
+        result=self.call('DELETE',f'/players/{ids[-1]}'); self.assertEqual(result['updated_drafts'],[m['id']]); self.assertFalse(result['default_lineup_invalidated'])
+        d=self.state(m); self.assertEqual(d['version'],m['version']+1); self.assertEqual(d['preparation']['home']['lineup']['reserves'],[]); self.assertNotIn(ids[-1],d['preparation']['home']['conditions'])
+        self.assertEqual(self.call('GET',f'/teams/{tid}')['default_lineup']['reserves'],[])
+        self.call('POST',f'/matches/{m["id"]}/start',{'version':m['version']},409)
+        result=self.call('DELETE',f'/players/{ids[1]}'); self.assertFalse(result['default_lineup_invalidated'])
+        self.assertEqual(len(self.call('GET',f'/teams/{tid}')['default_lineup']['outfield']),6)
+        d=self.state(m); self.assertEqual(d['preparation']['home']['conditions'],{ids[2]:ZERO})
+        result=self.call('DELETE',f'/players/{ids[2]}'); self.assertTrue(result['default_lineup_invalidated'])
+        self.assertIsNone(self.call('GET',f'/teams/{tid}')['default_lineup']); d=self.state(m)
+        self.assertEqual(d['preparation']['home'],{'lineup':None,'conditions':{}})
+        self.call('POST',f'/matches/{m["id"]}/start',{'version':d['version']},422)
+        self.assertEqual(len(self.call('GET',f'/teams/{tid}')['roster']),6)
+
+    def test_delete_goalkeeper_requires_new_lineup(self):
+        self.seed(); m=self.draft(); pid=self.ids['home'][0]
+        self.assertTrue(self.call('DELETE',f'/players/{pid}')['default_lineup_invalidated'])
+        self.assertIsNone(self.state(m)['preparation']['home']['lineup'])
+        self.assertIsNone(self.call('GET',f'/teams/{self.teams["home"]}')['default_lineup'])
+
+    def test_delete_blocked_during_active_match_then_allowed_after_cancel(self):
+        self.seed(); m=self.start(self.draft()); pid=self.ids['home'][1]
+        before=self.call('GET','/data/export')['data']
+        self.call('DELETE',f'/players/{pid}',status=409)
+        self.assertEqual(self.call('GET','/data/export')['data'],before)
+        m=self.call('POST',f'/matches/{m["id"]}/cancel',{'version':m['version'],'reason':'Teste'})
+        before=self.call('GET',f'/matches/{m["id"]}/audit')
+        self.call('DELETE',f'/players/{pid}')
+        self.assertEqual(self.call('GET',f'/matches/{m["id"]}/audit'),before)
+        raw=self.c.get('/data/export').content
+        with TestClient(create_app(Path(self.tmp.name)/'cancelled.db')) as dest:
+            r=dest.post('/data/import?mode=replace&preview=false&confirm=true',content=raw); self.assertEqual(r.status_code,200,r.text)
+            self.assertEqual(dest.get(f'/matches/{m["id"]}/audit').json(),before)
+
+    def test_delete_preserves_finished_match_and_transfers_and_restores_both_formats(self):
+        self.seed(); m=self.start(self.draft(new_flow=True))
+        for _ in range(200):
+            if m['status']=='finished': break
+            m=self.step(m)
+        self.assertEqual(m['status'],'finished'); pid=self.ids['home'][1]
+        self.call('POST',f'/players/{pid}/transfer',{'to_team_id':None,'reason':'Teste'})
+        old_transfer=self.call('GET','/transfers')[0]
+        audit=self.call('GET',f'/matches/{m["id"]}/audit'); url=f'/matches/{m["id"]}/export'; txt=self.c.get(url+'?format=txt').content; js=self.c.get(url+'?format=json').json()
+        self.call('DELETE',f'/players/{pid}')
+        self.assertEqual(self.call('GET','/transfers'),[{**old_transfer,'player_deleted':True,'player_name':'home-1'}])
+        self.assertEqual(self.call('GET',f'/matches/{m["id"]}/audit'),audit)
+        self.assertEqual(self.c.get(url+'?format=txt').content,txt); self.assertEqual(self.c.get(url+'?format=json').json(),js)
+        expected=self.call('GET','/data/export')['data']
+        for fmt in ('json','sqlite'):
+            raw=self.c.get('/data/export?format='+fmt).content
+            with TestClient(create_app(Path(self.tmp.name)/('delete-'+fmt+'.db'))) as dest:
+                r=dest.post('/data/import?mode=replace&preview=false&confirm=true',content=raw); self.assertEqual(r.status_code,200,r.text)
+                self.assertEqual(dest.get('/data/export').json()['data'],expected)
+                self.assertEqual(dest.get(f'/players/{pid}').status_code,404)
+                self.assertEqual(dest.get(url+'?format=txt').content,txt)
+                self.assertEqual(dest.get(url+'?format=json').json(),js)
+
+    def test_delete_migrates_legacy_transfer_table_without_losing_records(self):
+        self.seed(); pid=self.ids['home'][1]; self.call('POST',f'/players/{pid}/transfer',{'to_team_id':None,'reason':'Legado'})
+        old=self.call('GET','/transfers')
+        # Recreate the exact v0.8 foreign key, then reopen through the new app.
+        with transaction(self.path,True) as db:
+            db.execute('CREATE TABLE transfers_old(id INTEGER PRIMARY KEY, player_id TEXT NOT NULL REFERENCES players(id), from_team TEXT REFERENCES teams(id), to_team TEXT REFERENCES teams(id), data TEXT NOT NULL, created_at TEXT DEFAULT CURRENT_TIMESTAMP)')
+            db.execute('INSERT INTO transfers_old SELECT * FROM transfers'); db.execute('DROP TABLE transfers'); db.execute('ALTER TABLE transfers_old RENAME TO transfers')
+        with TestClient(create_app(self.path)) as dest:
+            self.assertEqual(dest.get('/transfers').json(),old)
+            self.assertEqual(dest.delete(f'/players/{pid}').status_code,200)
+            self.assertEqual(dest.get('/players/'+pid).status_code,404)
+            self.assertEqual(dest.get('/transfers').json()[0]['id'],old[0]['id'])
+        with transaction(self.path) as db:
+            self.assertFalse(db.execute('PRAGMA foreign_key_check').fetchall())
+            self.assertFalse(any(r['table']=='players' for r in db.execute('PRAGMA foreign_key_list(transfers)')))
+
+    def test_import_rejects_unmarked_orphan_transfer(self):
+        self.seed(); pid=self.ids['home'][1]; self.call('POST',f'/players/{pid}/transfer',{'to_team_id':None,'reason':'Teste'})
+        self.call('DELETE',f'/players/{pid}'); raw=self.call('GET','/data/export')
+        del raw['data']['transfers'][0]['player_deleted']
+        with TestClient(create_app(Path(self.tmp.name)/'orphan.db')) as dest:
+            r=dest.post('/data/import?mode=replace&preview=false&confirm=true',json=raw); self.assertEqual(r.status_code,422,r.text)
+            self.assertEqual(dest.get('/players').json(),[])
+
+    def test_delete_finished_match_preserves_other_records(self):
+        self.seed(); m=self.start(self.draft(new_flow=True))
+        for _ in range(200):
+            if m['status']=='finished': break
+            m=self.step(m)
+        self.assertEqual(m['status'],'finished')
+        self.assertTrue(any(p['condition']!=ZERO for p in self.call('GET','/players')))
+        self.call('POST',f'/players/{self.ids["home"][-1]}/transfer',{'to_team_id':None,'reason':'Teste'})
+        other=self.draft(new_flow=True)
+        before=self.call('GET','/data/export')['data']; mid=m['id']; url=f'/matches/{mid}'
+        self.assertEqual(self.c.get(url+'/export?format=txt').status_code,200)
+        self.assertEqual(self.call('DELETE',url+f'?version={m["version"]}'),{'id':mid,'deleted':True,'previous_status':'finished'})
+        before['matches']=[x for x in before['matches'] if x['id']!=mid]
+        self.assertEqual(self.call('GET','/data/export')['data'],before)
+        self.assertEqual([x['id'] for x in self.call('GET','/matches')],[other['id']])
+        for suffix in ('','/audit','/export?format=txt','/export?format=json'):
+            self.assertEqual(self.c.get(url+suffix).status_code,404)
+        with transaction(self.path) as db:
+            self.assertEqual(db.execute('SELECT count(*) FROM matches WHERE id=?',(mid,)).fetchone()[0],0)
+            self.assertFalse(db.execute('PRAGMA foreign_key_check').fetchall())
+
+    def test_delete_match_requires_cancellation_for_draft_or_active(self):
+        self.seed(); draft=self.draft(new_flow=True); m=self.start(self.draft(new_flow=True))
+        before=self.call('GET','/data/export')['data']
+        for x in (draft,m):
+            url=f'/matches/{x["id"]}'
+            self.call('DELETE',url+f'?version={x["version"]}',status=409)
+        self.assertEqual(self.call('GET','/data/export')['data'],before)
+        for x in (draft,m):
+            url=f'/matches/{x["id"]}'
+            x=self.call('POST',url+'/cancel',{'version':x['version'],'reason':'Teste de exclusão'})
+            self.assertEqual(self.call('DELETE',url+f'?version={x["version"]}')['previous_status'],'cancelled')
+        before['matches']=[]
+        self.assertEqual(self.call('GET','/data/export')['data'],before)
+        # A exclusão não deixa bloqueios administrativos nem impede iniciar nova partida.
+        self.assertEqual(self.start(self.draft(new_flow=True))['status'],'playing')
+
+    def test_delete_match_requires_current_version_and_existing_id(self):
+        self.seed(); m=self.draft(); url=f'/matches/{m["id"]}'
+        m=self.call('POST',url+'/cancel',{'version':m['version'],'reason':'Teste'})
+        before=self.call('GET','/data/export')['data']
+        self.call('DELETE',url+f'?version={m["version"]-1}',status=409)
+        for suffix in ('','?version=-1','?version=abc'):
+            self.call('DELETE',url+suffix,status=422)
+        self.call('DELETE','/matches/nonexistent?version=0',status=404)
+        self.assertEqual(self.call('GET','/data/export')['data'],before)
+        self.call('DELETE',url+f'?version={m["version"]}')
+        self.call('DELETE',url+f'?version={m["version"]}',status=404)
+
+    def test_delete_match_backup_roundtrip_and_old_backup_recovery(self):
+        self.seed(); m=self.start(self.draft(new_flow=True)); url=f'/matches/{m["id"]}'
+        m=self.call('POST',url+'/cancel',{'version':m['version'],'reason':'Teste'})
+        old_audit=self.call('GET',url+'/audit'); other=self.draft(new_flow=True)
+        before={fmt:self.c.get('/data/export?format='+fmt).content for fmt in ('json','sqlite')}
+        self.call('DELETE',url+f'?version={m["version"]}')
+        after=self.call('GET','/data/export')['data']
+        self.assertEqual([x['id'] for x in self.call('GET','/data/export?scope=matches')['data']['matches']],[other['id']])
+        for fmt in ('json','sqlite'):
+            raw=self.c.get('/data/export?format='+fmt).content
+            with TestClient(create_app(Path(self.tmp.name)/('match-delete-'+fmt+'.db'))) as dest:
+                r=dest.post('/data/import?mode=replace&preview=false&confirm=true',content=raw); self.assertEqual(r.status_code,200,r.text)
+                self.assertEqual(dest.get('/data/export').json()['data'],after)
+                self.assertEqual(dest.get(url).status_code,404)
+                r=dest.post('/data/import?mode=replace&preview=false&confirm=true',content=before[fmt]); self.assertEqual(r.status_code,200,r.text)
+                self.assertEqual(dest.get(url+'/audit').json(),old_audit)
+
+    def test_players_position_order_in_all_listings(self):
+        team=self.call('POST','/teams',{'name':'Clube A','country':'Teste'},201)['id']
+        other=self.call('POST','/teams',{'name':'Clube B','country':'Teste'},201)['id']
+        players=[]
+        for name,pos,tid in [('Zeca','ATA',team),('Bruno','DEF',team),('Álvaro','DEF',team),('Zeno','GOL',team),('Ana','MEI',team),('Adão','GOL',team),('Beto','GOL',other),('Carlos','DEF',None),('Abel','ATA',None)]:
+            players.append(self.call('POST','/players',{'name':name,'position':pos,'team_id':tid,'atk':50,'ctrl':50,'defense':50},201))
+        expected=['Adão','Beto','Zeno','Álvaro','Bruno','Carlos','Ana','Abel','Zeca']
+        names=lambda rows:[p['name'] for p in rows]
+        self.assertEqual(names(self.call('GET','/players')),expected)
+        own=['Adão','Zeno','Álvaro','Bruno','Ana','Zeca']
+        self.assertEqual(names(self.call('GET',f'/players?team_id={team}')),own)
+        self.assertEqual(names(self.call('GET',f'/teams/{team}')['roster']),own)
+        self.assertEqual(names(self.call('GET','/players?free=true')),['Carlos','Abel'])
+        self.assertEqual(names(self.call('GET',f'/players?team_id={team}&free=true')),[])
+
+    def test_player_order_updates_on_edit_and_transfer(self):
+        self.seed(); tid=self.teams['home']; pid=self.ids['home'][-1]
+        self.call('PATCH',f'/players/{pid}',{'position':'GOL','name':'Afonso'})
+        self.assertEqual(self.call('GET',f'/teams/{tid}')['roster'][0]['id'],pid)
+        self.call('POST',f'/players/{pid}/transfer',{'to_team_id':None,'reason':'Teste'})
+        self.assertNotIn(pid,[p['id'] for p in self.call('GET',f'/teams/{tid}')['roster']])
+        self.assertEqual(self.call('GET','/players?free=true')[0]['id'],pid)
+
+    def test_order_is_read_only_and_preserves_lineup_and_match_state(self):
+        self.seed(); m=self.start(self.draft(new_flow=True))
+        before=self.call('GET','/data/export')['data']
+        for side,tid in self.teams.items():
+            self.call('GET',f'/teams/{tid}')
+            self.call('GET',f'/players?team_id={tid}')
+        self.call('GET','/players')
+        self.assertEqual(self.call('GET','/data/export')['data'],before)
+        self.assertEqual(self.state(m),m)
+
+    def test_report_initial_lineups_from_preparation_and_preserved_after_substitution(self):
+        self.seed(n=8); m=self.draft(new_flow=True)
+        ids=self.ids['home']; lineup={'goalkeeper':ids[1],'outfield':[ids[0],*ids[2:8]],'reserves':[ids[-1]]}
+        m=self.call('PUT',f'/matches/{m["id"]}/prepare/home?version={m["version"]}',{'lineup':lineup,'conditions':{}})
+        m=self.start(m); url=f'/matches/{m["id"]}/export'
+        data=self.call('GET',url+'?format=json'); ls=data['lineups']; home=ls['home']
+        self.assertEqual(home['goalkeeper'],{'id':ids[1],'name':'home-1','position':'ATA'})
+        self.assertEqual([p['id'] for p in home['outfield']],lineup['outfield'])
+        self.assertEqual([p['id'] for p in home['reserves']],lineup['reserves'])
+        self.assertEqual(ls['away']['goalkeeper']['id'],self.ids['away'][0])
+        self.assertNotIn(ids[8],{p['id'] for p in [home['goalkeeper'],*home['outfield'],*home['reserves']]})
+        self.assertEqual(m['initial_lineups'],ls)
+        self.assertEqual(self.state(m,'away')['initial_lineups'],ls)
+        self.assertEqual(self.state(m,'home')['initial_lineups'],ls)
+        self.assertNotIn('deck',str(ls)); self.assertNotIn('condition',str(ls))
+        text=self.c.get(url+'?format=txt').text
+        self.assertLess(text.index('ESCALAÇÕES INICIAIS'),text.index('EVENTOS (ordem de registro)'))
+        self.assertIn('Goleiro: home-1 (ATA)',text); self.assertIn('home-0 (GOL)',text)
+        m=self.cmd(m,'home','substitute',{'out':ids[1],'in':ids[-1]})
+        self.assertEqual(m['sides']['home']['goalkeeper'],ids[-1])
+        self.assertEqual(m['initial_lineups'],ls)
+        self.assertEqual(self.call('GET',url+'?format=json')['lineups'],ls)
+        self.assertTrue(any(e['type']=='substitution' for e in m['events']))
+        for _ in range(200):
+            if m['status']=='finished': break
+            m=self.step(m)
+        self.assertEqual(m['status'],'finished')
+        self.call('PATCH',f'/players/{ids[1]}',{'name':'Renamed','position':'DEF'})
+        self.call('POST',f'/players/{ids[1]}/transfer',{'to_team_id':None,'reason':'Teste'})
+        self.call('DELETE',f'/players/{ids[1]}')
+        self.assertEqual(self.call('GET',url+'?format=json')['lineups'],ls)
+        self.assertIn('Goleiro: home-1 (ATA)',self.c.get(url+'?format=txt').text)
+
+    def test_report_lineups_before_start_and_cancelled_before_start(self):
+        self.seed(); m=self.draft(new_flow=True); url=f'/matches/{m["id"]}/export'
+        for status in ('draft','cancelled'):
+            if status=='cancelled':
+                m=self.call('POST',f'/matches/{m["id"]}/cancel',{'version':m['version'],'reason':'Teste'})
+            self.assertIsNone(m['initial_lineups'])
+            self.assertIsNone(self.call('GET',url+'?format=json')['lineups'])
+            self.assertIn('Escalação inicial efetiva indisponível',self.c.get(url+'?format=txt').text)
+
+    def test_report_lineups_without_reserves_and_read_only_legacy_snapshot(self):
+        self.seed(n=6); m=self.draft()
+        ids=self.ids['away']; lineup={'goalkeeper':ids[0],'outfield':ids[1:7],'reserves':[]}
+        m=self.call('PUT',f'/matches/{m["id"]}/prepare/away?version={m["version"]}',{'lineup':lineup,'conditions':{}})
+        m=self.start(m); url=f'/matches/{m["id"]}/export'
+        before=self.call('GET','/data/export')['data']
+        self.assertEqual(self.call('GET',url+'?format=json')['lineups']['away']['reserves'],[])
+        self.assertIn('Nenhum reserva.',self.c.get(url+'?format=txt').text)
+        self.assertEqual(self.call('GET','/data/export')['data'],before)
+        m=self.call('POST',f'/matches/{m["id"]}/cancel',{'version':m['version'],'reason':'Teste'})
+        self.assertEqual(self.call('GET',url+'?format=json')['lineups'],m['initial_lineups'])
+
+    def kickoff_draft(self, first='random', second='opposite', **kwargs):
+        ref=self.call('POST','/referees',{'name':'Sorteio','red':1,'yellow':3,'foul':5},201)
+        return self.call('POST','/matches',{'home':self.teams['home'],'away':self.teams['away'],'minutes':[0,9,18,27,36,45,54,63,72,81],'referee_id':ref['id'],'first_possession':first,'second_half_possession':second,'reserve_limit':5,'sub_limit':5,**kwargs},201)
+
+    def test_random_kickoff_once_both_outcomes_and_second_half(self):
+        self.seed(n=6)
+        for winner in game.SIDES:
+            with patch.object(game.RNG,'choice',return_value=winner) as rng:
+                m=self.kickoff_draft(); url=f'/matches/{m["id"]}'
+                self.assertEqual(self.state(m)['first_possession'],'random')
+                self.assertEqual(self.call('GET',url+'/export?format=json')['events'],[])
+                rng.assert_not_called()
+                m=self.start(m); rng.assert_called_once_with(game.SIDES)
+                self.assertEqual((m['first_possession'],m['possession'],m['second_half_possession']),(winner,winner,game.other(winner)))
+                event={'seq':1,'round':1,'minute':0,'type':'kickoff','possession':winner,'method':'random'}
+                self.assertEqual(m['events'],[event]); self.assertEqual(self.call('GET',url+'/export?format=json')['events'],[event])
+                self.assertIn('Sorteio da posse inicial: '+winner,self.c.get(url+'/export?format=txt').text)
+                self.assertEqual(self.state(m)['events'],[event])
+                self.call('POST',url+'/start',{'version':m['version']},409)
+                with TestClient(create_app(self.path)) as reopened:
+                    self.assertEqual(reopened.get(url).json()['first_possession'],winner)
+                for _ in range(100):
+                    if m['round']==6: break
+                    m=self.step(m)
+                self.assertEqual(m['round'],6); self.assertEqual(m['possession'],game.other(winner)); rng.assert_called_once_with(game.SIDES)
+                self.call('POST',url+'/cancel',{'version':m['version'],'reason':'Teste'})
+
+    def test_manual_kickoff_and_manual_second_half_override(self):
+        self.seed(n=6)
+        for first,second,result in [('home','away','home'),('away','home','away'),('home','opposite','home'),('random','home','home')]:
+            with patch.object(game.RNG,'choice',return_value=result) as rng:
+                m=self.start(self.kickoff_draft(first,second))
+                self.assertEqual(m['possession'],result)
+                self.assertEqual(m['second_half_possession'],game.other(result) if second=='opposite' else second)
+                if first=='random': rng.assert_called_once_with(game.SIDES)
+                else:
+                    rng.assert_not_called(); self.assertNotIn('method',m['events'][0])
+                self.call('POST',f'/matches/{m["id"]}/cancel',{'version':m['version'],'reason':'Teste'})
+
+    def test_kickoff_import_draft_and_started_json_sqlite(self):
+        self.seed(n=6); draft=self.kickoff_draft(); active=self.kickoff_draft()
+        with patch.object(game.RNG,'choice',return_value='away') as rng:
+            active=self.start(active); rng.assert_called_once_with(game.SIDES)
+        for fmt in ('json','sqlite'):
+            raw=self.c.get('/data/export?format='+fmt).content
+            with TestClient(create_app(Path(self.tmp.name)/('kickoff-'+fmt+'.db'))) as dest, patch.object(game.RNG,'choice',return_value='home') as rng:
+                r=dest.post('/data/import?mode=replace&preview=false&confirm=true',content=raw); self.assertEqual(r.status_code,200,r.text)
+                draft_url=f'/matches/{draft["id"]}'; active_url=f'/matches/{active["id"]}'
+                self.assertEqual(dest.get(draft_url).json()['first_possession'],'random')
+                self.assertEqual(dest.get(active_url).json()['events'],active['events']); rng.assert_not_called()
+                r=dest.post(active_url+'/cancel',json={'version':active['version'],'reason':'Teste'}); self.assertEqual(r.status_code,200,r.text)
+                r=dest.post(draft_url+'/start',json={'version':draft['version']}); self.assertEqual(r.status_code,200,r.text)
+                self.assertEqual(r.json()['first_possession'],'home'); rng.assert_called_once_with(game.SIDES)
+
+    def test_invalid_kickoff_and_failed_start_do_not_draw(self):
+        self.seed(n=6)
+        ref=self.call('POST','/referees',{'name':'Teste','red':1,'yellow':3,'foul':5},201)
+        body={'home':self.teams['home'],'away':self.teams['away'],'minutes':[0,9,18,27,36,45,54,63,72,81],'referee_id':ref['id'],'first_possession':'random','second_half_possession':'opposite','reserve_limit':5,'sub_limit':5}
+        with patch.object(game.RNG,'choice') as rng:
+            self.call('POST','/matches',{**body,'first_possession':'opposite'},422)
+            self.call('POST','/matches',{**body,'second_half_possession':'random'},422)
+            m=self.kickoff_draft(reserve_limit=0)
+            self.call('POST',f'/matches/{m["id"]}/start',{'version':m['version']},422)
+            self.assertEqual(self.state(m)['first_possession'],'random'); rng.assert_not_called()
+            self.call('POST',f'/matches/{m["id"]}/cancel',{'version':m['version'],'reason':'Teste'})
+            raw=self.call('GET','/data/export'); self.assertEqual(self.c.post('/data/import?mode=replace',json=raw).status_code,200); rng.assert_not_called()
+
+    def test_active_keepers_duel_wear_and_defense(self):
+        self.seed(); m=self.start(self.draft(new_flow=True)); a,h=self.ids['away'][0],self.ids['home'][0]
+        hands={side:self.state(m,side)['sides'][side]['hand'] for side in game.SIDES}
+        m=self.cmd(m,'away','choose_player',{'player':a}); self.assertEqual(self.state(m)['choices']['away']['player'],a)
+        m=self.cmd(m,'home','choose_player',{'player':h})
+        raw=self.c.get('/data/export').content
+        with TestClient(create_app(Path(self.tmp.name)/'active-keepers.db')) as dest:
+            r=dest.post('/data/import?mode=replace&preview=false&confirm=true',content=raw); self.assertEqual(r.status_code,200,r.text)
+            self.assertEqual(dest.get(f'/matches/{m["id"]}').json()['choices'],m['choices'])
+        m=self.cmd(m,'away','choose_action',{'action':'DEF'}); m=self.cmd(m,'home','choose_action',{'action':'ATK'})
+        self.assertEqual(m['pending']['results'],{'home':80,'away':40})
+        self.assertEqual(m['events'][-1]['position_penalties'],{'home':10,'away':10})
+        m=self.cmd(m,'away','rough',{'use':False}); self.assertEqual(m['phase'],'shoot')
+        self.assertEqual(m['sides']['away']['keeper_defense']['adjusted'],48)
+        m=self.cmd(m,'home','shoot',{'use':True}); self.assertEqual(m['score']['home'],1)
+        e=next(e for e in m['events'] if e['type']=='shot'); self.assertEqual((e['player'],e['keeper'],e['attack'],e['defense']),(h,a,80,48))
+        self.assertEqual(m['players'][h]['condition']['energy'],1); self.assertEqual(m['players'][a]['condition']['energy'],2)
+        for side in game.SIDES:
+            self.assertEqual(self.state(m,side)['sides'][side]['hand'],hands[side]); self.assertEqual(m['sides'][side]['goalkeeper'],self.ids[side][0])
+        m=self.cmd(m,'away','draw'); self.cmd(m,'away','discard',{'discard':a},422)
+
+    def test_keeper_actions_follow_possession_for_both_sides(self):
+        self.seed()
+        for possession in game.SIDES:
+            for attack_action in ('ATK','CTRL'):
+                with self.subTest(possession=possession, action=attack_action):
+                    draft=self.draft(new_flow=True)
+                    with transaction(self.path,True) as db:
+                        state=load(db.execute('SELECT data FROM matches WHERE id=?',(draft['id'],)).fetchone()[0]); state['first_possession']=possession
+                        db.execute('UPDATE matches SET data=? WHERE id=?',(dump(state),draft['id']))
+                    m=self.start(draft)
+                    for side in game.SIDES:
+                        m=self.cmd(m,side,'choose_player',{'player':self.ids[side][0]})
+                    self.assertEqual(m['allowed_actions'][possession],['ATK','CTRL'])
+                    self.assertEqual(m['allowed_actions'][game.other(possession)],['DEF','CTRL'])
+                    for side in game.SIDES:
+                        is_attacker=side==possession
+                        before=self.state(m,side)
+                        self.cmd(m,side,'choose_action',{'action':'DEF' if is_attacker else 'ATK'},422)
+                        self.assertEqual(self.state(m,side),before)
+                        valid=attack_action if is_attacker else 'CTRL'
+                        expected=(90 if side=='home' else 60)-10 if valid=='ATK' else 60
+                        self.assertEqual(before['active_action_scores'][side][valid],expected)
+                        m=self.cmd(m,side,'choose_action',{'action':valid})
+                    self.assertEqual(m['pending']['results'][possession],(90 if possession=='home' else 60)-10 if attack_action=='ATK' else 60)
+                    self.assertEqual(m['choices'][possession]['action'],attack_action)
+                    self.assertEqual(m['choices'][game.other(possession)]['action'],'CTRL')
+                    self.call('POST',f'/matches/{m["id"]}/cancel',{'version':m['version'],'reason':'Fim do teste'})
+
+    def test_keeper_can_take_penalty_without_joining_hand(self):
+        m,_=self.prepare_penalty([[1,1]],[[1,2]]); h=self.ids['home'][0]
+        public=self.state(m); self.assertNotIn('keeper_shooter',public['penalty_preview'])
+        self.assertNotIn('keeper_shooter',self.state(m,'away')['penalty_preview'])
+        private=self.state(m,'home'); preview=private['penalty_preview']['keeper_shooter']; self.assertEqual(preview['player'],h); self.assertEqual(preview['map']['cells'],[[1,1]])
+        hand=private['sides']['home']['hand']; before=m['players'][h]['condition']
+        m=self.cmd(m,'home','penalty',{'player':h}); self.assertEqual(m['score']['home'],1)
+        self.assertEqual(m['players'][h]['condition'],before); self.assertEqual(self.state(m,'home')['sides']['home']['hand'],hand)
+        self.assertEqual(next(e for e in m['events'] if e['type']=='penalty')['player'],h)
+
+    def test_legacy_match_does_not_allow_active_keeper(self):
+        self.seed(); m=self.start(self.draft(new_flow=True))
+        with transaction(self.path,True) as db:
+            s=load(db.execute('SELECT data FROM matches WHERE id=?',(m['id'],)).fetchone()['data']); s.pop('keeper_rules_version')
+            db.execute('UPDATE matches SET data=? WHERE id=?',(dump(s),m['id']))
+        self.cmd(m,'away','choose_player',{'player':self.ids['away'][0]},422)
+        self.assertEqual(self.state(m)['choices'],{})
+
+    def keeper_red(self,n,second_yellow=False,discard=False):
+        self.seed(n=n); m=self.start(self.draft(new_flow=True)); a=self.ids['away'][0]
+        if second_yellow or discard:
+            with transaction(self.path,True) as db:
+                s=load(db.execute('SELECT data FROM matches WHERE id=?',(m['id'],)).fetchone()['data'])
+                if second_yellow: s['cards'][a]={'yellow':1,'red':False}
+                if discard: s['sides']['away']['discard'].append(s['sides']['away']['deck'].pop())
+                db.execute('UPDATE matches SET data=? WHERE id=?',(dump(s),m['id']))
+        m=self.cmd(m,'away','choose_player',{'player':a}); m=self.step(m); m=self.cmd(m,'away','choose_action',{'action':'DEF'}); m=self.cmd(m,'home','choose_action',{'action':'ATK'})
+        with patch.object(game.RNG,'randint',side_effect=[2 if second_yellow else 1,12]): return self.cmd(m,'away','rough',{'use':True})
+
+    def test_keeper_expulsion_reassignment_and_restore(self):
+        m=self.keeper_red(7,second_yellow=True,discard=True); a=self.ids['away'][0]
+        self.assertEqual((m['phase'],m['turn']),('replace_keeper','away')); self.assertIsNone(m['sides']['away']['goalkeeper']); self.assertIsNone(m['sides']['away']['keeper_defense']); self.assertIn(a,m['sides']['away']['removed'])
+        hand=self.state(m,'away')['sides']['away']['hand']; replacement=hand[0]; reserve=self.ids['away'][-1]
+        self.cmd(m,'away','replace_keeper',{'player':reserve},422)
+        for fmt in ('json','sqlite'):
+            raw=self.c.get('/data/export?format='+fmt).content
+            with TestClient(create_app(Path(self.tmp.name)/f'keeper-red-{fmt}.db')) as dest:
+                r=dest.post('/data/import?mode=replace&preview=false&confirm=true',content=raw); self.assertEqual(r.status_code,200,r.text)
+                r=dest.post(f'/matches/{m["id"]}/commands',json={'version':m['version'],'side':'away','action':'replace_keeper','data':{'player':replacement}}); self.assertEqual(r.status_code,200,r.text); self.assertEqual(r.json()['phase'],'replace_expulsion')
+        m=self.cmd(m,'away','replace_keeper',{'player':replacement}); self.assertEqual(m['sides']['away']['goalkeeper'],replacement); self.assertEqual(m['sides']['away']['keeper_defense']['position_penalty'],10)
+        m=self.cmd(m,'away','replace_expulsion',{'player':m['sides']['away']['discard'][0]}); self.assertEqual(m['phase'],'reorganize_penalty'); self.assertEqual(m['sides']['away']['substitutions'],0); self.assertEqual(m['sides']['away']['reserves'],[reserve]); self.assertEqual(len(self.state(m,'away')['sides']['away']['hand']),3)
+        for side in game.SIDES: m=self.cmd(m,side,'reorganize',{'hand':self.state(m,side)['sides'][side]['hand']})
+        self.assertEqual(m['penalty_preview']['keeper'],replacement); m=self.cmd(m,'home','penalty',{'player':self.ids['home'][0]})
+        self.assertEqual(next(e for e in m['events'] if e['type']=='penalty')['keeper'],replacement)
+        self.assertEqual(m['initial_lineups']['away']['goalkeeper']['id'],a)
+        self.assertIn('Recomposição do gol',self.c.get(f'/matches/{m["id"]}/export?format=txt').text)
+
+    def test_keeper_expulsion_draws_if_no_discards(self):
+        m=self.keeper_red(7); before=self.state(m,'away')['sides']['away']; replacement=before['hand'][0]
+        m=self.cmd(m,'away','replace_keeper',{'player':replacement}); z=self.state(m,'away')['sides']['away']
+        self.assertEqual(m['phase'],'reorganize_penalty'); self.assertEqual(z['goalkeeper'],replacement); self.assertEqual(len(z['hand']),3); self.assertEqual(z['deck_count'],before['deck_count']-1)
+
+    def test_keeper_expulsion_wo_below_seven(self):
+        m=self.keeper_red(6); self.assertEqual(m['status'],'finished'); self.assertEqual(m['official_score'],{'home':3,'away':0}); self.assertIsNone(m['sides']['away']['goalkeeper']); self.assertFalse(any(e['type']=='penalty' for e in m['events']))
+        raw=self.c.get('/data/export').content
+        self.assertEqual(self.c.post('/data/import?mode=replace',content=raw).status_code,200)
+
+    def extra_draft(self, enabled=True, minutes=None, shootout=False):
+        ref=self.call('POST','/referees',{'name':'Teste extra','red':1,'yellow':3,'foul':5},201)
+        return self.call('POST','/matches',{'home':self.teams['home'],'away':self.teams['away'],'minutes':[0,9,18,27,36,45,54,63,72,81],'referee_id':ref['id'],'first_possession':'home','second_half_possession':'away','reserve_limit':5,'sub_limit':5,'extra_time_enabled':enabled,'extra_time_minutes':minutes,'shootout_enabled':shootout},201)
+
+    def extra_step(self,m):
+        if m['phase']=='shoot': return self.cmd(m,m['turn'],'shoot',{'use':False})
+        return self.step(m)
+
+    def extra_until(self,m,predicate):
+        for _ in range(300):
+            if predicate(m): return m
+            self.assertEqual(m['status'],'playing')
+            m=self.extra_step(m)
+        self.fail('Fluxo excedeu limite de comandos')
+
+    def test_extra_time_full_tied_game_and_backup(self):
+        self.seed(n=6); draft=self.extra_draft(); self.assertEqual(draft['extra_time_minutes'],[90,98,105,113]); m=self.start(draft)
+        with patch.object(game.RNG,'choice',return_value='away') as rng:
+            m=self.extra_until(m,lambda m:m['round']==11); rng.assert_called_once_with(game.SIDES)
+        self.assertEqual(m['regulation_score'],{'home':0,'away':0}); self.assertEqual((m['phase'],m['possession']),('reorganize_half','away'))
+        self.assertEqual(len(m['minutes']),14); self.assertIsNone(m['official_score'])
+        events=m['events']; self.assertEqual(sum(e['type']=='extra_time_start' for e in events),1); self.assertFalse(any(e['type']=='full_time' for e in events))
+        for fmt in ('json','sqlite'):
+            raw=self.c.get('/data/export?format='+fmt).content
+            with TestClient(create_app(Path(self.tmp.name)/('extra-'+fmt+'.db'))) as dest, patch.object(game.RNG,'choice') as rng:
+                r=dest.post('/data/import?mode=replace&preview=false&confirm=true',content=raw); self.assertEqual(r.status_code,200,r.text)
+                restored=dest.get(f'/matches/{m["id"]}?side=away').json(); self.assertEqual(restored,self.state(m,'away')); rng.assert_not_called()
+        m=self.extra_until(m,lambda m:m['round']==13); self.assertEqual((m['phase'],m['possession']),('reorganize_half','home'))
+        m=self.extra_until(m,lambda m:m['status']=='finished'); self.assertEqual(m['round'],14); self.assertEqual(m['official_score'],{'home':0,'away':0})
+        self.assertEqual(sum(e['type']=='full_time' for e in m['events']),1)
+        self.assertEqual(sum(e['type']=='collective_wear' and e['round']>10 for e in m['events']),8)
+        self.assertFalse(any(e['type']=='renew' and e['round']>10 for e in m['events']))
+        report=self.call('GET',f'/matches/{m["id"]}/export?format=json'); self.assertTrue(report['extra_time_played']); self.assertEqual(report['regulation_score'],{'home':0,'away':0})
+        self.assertIn('Início da prorrogação',self.c.get(f'/matches/{m["id"]}/export?format=txt').text)
+        raw=self.c.get('/data/export').content; self.assertEqual(self.c.post('/data/import?mode=replace',content=raw).status_code,200)
+
+    def test_extra_time_disabled_or_regulation_winner(self):
+        self.seed(n=6)
+        m=self.start(self.extra_draft(False)); m=self.extra_until(m,lambda m:m['status']=='finished'); self.assertEqual(m['round'],10); self.assertFalse(any(e['type']=='extra_time_start' for e in m['events']))
+        m=self.start(self.extra_draft(True));
+        # Marcar um gol real no primeiro lance e recusar as finalizações posteriores.
+        while m['phase']!='shoot': m=self.step(m)
+        m=self.cmd(m,m['turn'],'shoot',{'use':True}); self.assertNotEqual(m['score']['home'],m['score']['away'])
+        m=self.extra_until(m,lambda m:m['status']=='finished'); self.assertEqual(m['round'],10); self.assertEqual(m['regulation_score'],m['official_score']); self.assertFalse(any(e['type']=='extra_time_start' for e in m['events']))
+
+    def test_extra_time_config_and_invalid_schedule(self):
+        self.seed(n=6); draft=self.extra_draft(True,[91,99,106,114]); self.assertEqual(draft['extra_time_minutes'],[91,99,106,114])
+        body={k:draft[k] for k in ('home','away','minutes','referee_id','first_possession','second_half_possession','reserve_limit','sub_limit','extra_time_enabled','extra_time_minutes')}
+        for invalid in ([85,98,105,113],[90,93,105,113],[90,98,105],[90,98,105,105]):
+            self.call('POST','/matches',{**body,'extra_time_minutes':invalid},422)
+        self.call('POST','/matches',{**body,'extra_time_enabled':False},422)
+        raw=self.c.get('/data/export').content; self.assertEqual(self.c.post('/data/import?mode=replace',content=raw).status_code,200)
+
+    def test_extra_time_goal_does_not_end_early(self):
+        self.seed(n=6)
+        for pid in self.ids['home']: self.call('PATCH',f'/players/{pid}',{'atk':150})
+        for pid in self.ids['away']: self.call('PATCH',f'/players/{pid}',{'defense':10})
+        m=self.start(self.extra_draft())
+        with patch.object(game.RNG,'choice',return_value='home'):
+            m=self.extra_until(m,lambda m:m['round']==11)
+        m=self.extra_until(m,lambda m:m['phase']=='shoot' and m['turn']=='home')
+        before=m['score'].copy(); m=self.cmd(m,'home','shoot',{'use':True})
+        self.assertEqual(m['score']['home'],before['home']+1); self.assertEqual(m['status'],'playing')
+        m=self.extra_until(m,lambda m:m['status']=='finished'); self.assertEqual(m['round'],14); self.assertEqual(m['official_score']['home'],1)
+
+    def shootout_game(self, extra=False, unequal=False, saves=False):
+        self.seed(n=7 if unequal else 6)
+        if unequal:
+            ids=self.ids['away']; self.call('PUT',f'/teams/{self.teams["away"]}/default-lineup',{'goalkeeper':ids[0],'outfield':ids[1:7],'reserves':[ids[-1]]})
+        if saves:
+            for pid in self.ids['away']: self.call('PATCH',f'/players/{pid}',{'penalty_shot':[[1,2]]})
+        m=self.start(self.extra_draft(extra,shootout=True))
+        with patch.object(game.RNG,'choice',return_value='home'):
+            m=self.extra_until(m,lambda m:m['phase'] in ('shootout','shootout_reduce'))
+        return m
+
+    def test_shootout_direct_early_win_and_reports(self):
+        m=self.shootout_game(saves=True); self.assertEqual((m['round'],m['turn']), (10,'home'))
+        self.assertNotIn('shootout_available',m); self.assertEqual(m['penalty_preview']['shooters'],{})
+        before={p:x['condition'] for p,x in m['players'].items()}
+        keeper=self.ids['home'][0]; reserve=self.ids['home'][-1]
+        self.cmd(m,'home','shootout_kick',{'player':reserve},422)
+        self.cmd(m,'away','shootout_kick',{'player':self.ids['away'][0]},409)
+        m=self.cmd(m,'home','shootout_kick',{'player':keeper}); self.assertEqual(m['shootout']['score'],{'home':1,'away':0})
+        m=self.cmd(m,'away','shootout_kick',{'player':self.ids['away'][0]}); self.cmd(m,'home','shootout_kick',{'player':keeper},422)
+        for _ in range(4):
+            side=m['turn']; v=self.state(m,side); m=self.cmd(m,side,'shootout_kick',{'player':v['shootout_available'][0]})
+        self.assertEqual((m['status'],m['shootout']['winner']),('finished','home')); self.assertEqual(m['shootout']['score'],{'home':3,'away':0}); self.assertEqual(m['official_score'],{'home':0,'away':0}); self.assertEqual(len(m['shootout']['kicks']),6)
+        self.assertEqual(before,{p:x['condition'] for p,x in m['players'].items()}); self.assertFalse(any(e['type']=='goal' for e in m['events']))
+        report=self.call('GET',f'/matches/{m["id"]}/export?format=json'); self.assertEqual(report['shootout']['winner'],'home'); self.assertIn('Vencedor nos pênaltis: home',self.c.get(f'/matches/{m["id"]}/export?format=txt').text)
+        self.assertEqual(self.call('GET','/matches')[0]['shootout_score'],{'home':3,'away':0})
+        raw=self.c.get('/data/export').content; self.assertEqual(self.c.post('/data/import?mode=replace',content=raw).status_code,200)
+
+    def test_shootout_extra_equalization_and_resume(self):
+        m=self.shootout_game(extra=True,unequal=True); self.assertEqual((m['round'],m['phase'],m['turn']),(14,'shootout_reduce','home'))
+        self.cmd(m,'home','shootout_reduce',{'player':self.ids['home'][0]},422)
+        excluded=self.ids['home'][7]; m=self.cmd(m,'home','shootout_reduce',{'player':excluded}); self.assertEqual((m['phase'],m['turn']),('shootout','home'))
+        self.cmd(m,'home','shootout_kick',{'player':excluded},422)
+        m=self.cmd(m,'home','shootout_kick',{'player':self.ids['home'][0]})
+        for fmt in ('json','sqlite'):
+            raw=self.c.get('/data/export?format='+fmt).content
+            with TestClient(create_app(Path(self.tmp.name)/('shootout-'+fmt+'.db'))) as dest, patch.object(game.RNG,'choice') as rng:
+                r=dest.post('/data/import?mode=replace&preview=false&confirm=true',content=raw); self.assertEqual(r.status_code,200,r.text)
+                self.assertEqual(dest.get(f'/matches/{m["id"]}?side=away').json(),self.state(m,'away')); rng.assert_not_called()
+        m=self.cmd(m,'away','shootout_kick',{'player':self.ids['away'][0]}); self.assertEqual(m['shootout']['score'],{'home':1,'away':1})
+
+    def test_shootout_sudden_death_and_rotation(self):
+        self.seed(n=6)
+        # Each side has six goals and one save available. Both miss on kick 7.
+        for side in game.SIDES: self.call('PATCH',f'/players/{self.ids[side][6]}',{'penalty_shot':[[1,2]]})
+        m=self.start(self.extra_draft(False,shootout=True))
+        with patch.object(game.RNG,'choice',return_value='away'):
+            m=self.extra_until(m,lambda m:m['phase']=='shootout')
+        for i in range(7):
+            for side in ('away','home'):
+                m=self.cmd(m,side,'shootout_kick',{'player':self.ids[side][i]})
+                self.assertEqual(m['status'],'playing')
+        self.assertEqual(m['shootout']['score'],{'home':6,'away':6}); self.assertEqual(len(self.state(m,'away')['shootout_available']),7)
+        m=self.cmd(m,'away','shootout_kick',{'player':self.ids['away'][0]}); self.assertEqual(m['status'],'playing')
+        m=self.cmd(m,'home','shootout_kick',{'player':self.ids['home'][6]}); self.assertEqual(m['shootout']['winner'],'away'); self.assertEqual(m['shootout']['score'],{'home':6,'away':7})
+
+    def test_shootout_not_used_when_winner_exists(self):
+        self.seed(n=6); m=self.start(self.extra_draft(True,shootout=True))
+        while m['phase']!='shoot': m=self.step(m)
+        m=self.cmd(m,m['turn'],'shoot',{'use':True}); self.assertNotEqual(m['score']['home'],m['score']['away'])
+        m=self.extra_until(m,lambda m:m['status']=='finished'); self.assertNotIn('shootout',m); self.assertEqual(m['round'],10)
+
 if __name__=='__main__': unittest.main()

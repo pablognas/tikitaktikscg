@@ -1,0 +1,104 @@
+# Changelog — desenvolvimento v0.9
+
+## v0.9.0-dev.12 — feat/penalty-shootout
+
+- Disputa de pênaltis opcional, independente da opção de prorrogação, em caso de empate. Cinco cobranças alternadas, encerramento antecipado, séries de desempate e rotação de atletas em campo. Regra em teste.
+- Sorteio persistido, equalização do número de cobradores por escolha da equipe maior e mapas de 4 × 6, reutilizando a resolução do pênalti em jogo. Sem desgaste ou alteração do placar em campo.
+- Interface com mapas, paginação, placar e vencedor separados; histórico e súmulas TXT/JSON atualizados.
+- Importação e exportação de disputas em andamento, sem migração SQLite.
+- Quatro novos testes da API e um novo teste de interface. 78 testes aprovados em execuções separadas; validação completa da disputa pela API e primeira cobrança na interface.
+
+## v0.9.0-dev.11 — feat/extra-time
+
+- Prorrogação opcional de quatro rodadas (2+2), calendário configurável, sorteio de posse e reorganização no início de cada tempo extra. Regra em teste.
+- Continuidade de zonas, condições, disciplina e substituições; desgaste coletivo nas quatro rodadas. Sem gol de ouro.
+- Placar regulamentar e eventos de transição na súmula; mesa com 14 minutos-base quando houver prorrogação.
+- Importação e exportação dos novos estados, sem migração SQLite. Disputa de pênaltis reservada ao Commit 12.
+- Quatro novos testes da API e um novo teste de interface. Validação em execuções separadas: 65 testes da API e 8 de interface aprovados.
+
+## v0.9.0-dev.10.1 — fix/keeper-possession-actions
+
+- Ações válidas centralizadas no motor e consumidas pela interface: ATK/CTRL com posse, DEF/CTRL sem posse, inclusive goleiro ativo.
+- Ações e valores ajustados explícitos na etapa de escolha; Defesa permanente identificada como valor no gol.
+- Sem alterações nas regras de desgaste, redutores, pênaltis ou banco.
+
+## v0.9.0-dev.10 — feat/goalkeeper-active-player
+
+- Goleiro atual selecionável no duelo e na cobrança, fora da mão, com defesa sempre disponível. Redutor de função de linha no duelo e desgaste por intervenção.
+- Mapa de cobrança do goleiro disponível durante reorganização e escolha do cobrador, preservando seleção de três cartas.
+- Expulsão do goleiro: WO abaixo de sete; caso contrário, reposição por jogador da mão, recomposição da mão e registro na súmula; nenhuma entrada de reserva. Interpretação operacional em teste.
+- Marcador `keeper_rules_version` preserva jogos iniciados anteriores. Importação de estados novos e compatibilidade SQLite, sem migração.
+- 67 testes aprovados (60 API e 7 interface) em seis execuções separadas; seis novos testes da API e um de interface. Atualização do teste de layout para aceitar a quarta opção. Chromium via ponte com a API real.
+
+## v0.9.0-dev.09 — feat/random-kickoff
+
+- Escolha manual ou sorteio da posse inicial no início efetivo do jogo. Resultado persistido e registrado na súmula web/TXT/JSON.
+- Segundo tempo manual ou oposto à posse inicial; sugestão automática da segunda opção no formulário quando selecionado Sortear.
+- Importação de JSON e SQLite com configuração pendente no rascunho e valores resolvidos em partidas iniciadas. Sem migração de banco.
+- 60 testes aprovados em cinco execuções separadas (54 API e 6 de interface); quatro novos de API e um novo de interface.
+
+## v0.9.0-dev.08 — refactor/widescreen-match-layout
+
+- Mesa horizontal com equipes lado a lado, placar compacto, goleiros e atletas ativos, mão e ações abaixo, súmula independente à direita.
+- Mãos maiores paginadas de quatro em quatro, com seleção persistente; mapas de pênaltis e consulta de reservas disponíveis.
+- Desktop prioriza ausência de rolagem da página; fallback responsivo sem corte de conteúdo para telas menores ou conteúdo excepcional.
+- 55 testes aprovados em quatro execuções separadas, inclusive o novo teste Chromium com API real via ponte. Sem migração ou alteração esportiva.
+
+## v0.9.0-dev.07 — feat/collapsible-sidebar
+
+- Botão Mostrar/Ocultar menu no cabeçalho, acessível por teclado e em telas estreitas.
+- Recolhe a coluna lateral e preserva a seleção em andamento, sem recarregar a mesa nem consultar a API.
+- Preferência local ao navegador, com fallback caso o armazenamento esteja indisponível.
+- Sem migração ou alteração do motor; horizontalização interna reservada ao Commit 08.
+- 54 testes aprovados em execuções separadas (50 API, 3 interface anteriores, 1 novo); a execução conjunta não concluiu. A preferência foi testada com armazenamento simulado, devido ao bloqueio de navegação HTTP.
+
+## v0.9.0-dev.06 — feat/report-lineups
+
+- Escalações iniciais nas súmulas TXT, JSON e web: goleiro, linha e reservas, com nomes e posições históricas.
+- Usa snapshots existentes, preserva a escalação após substituições, exclusões e transferências; não expõe ordem do deck.
+- Sem migração ou alteração do motor; rascunhos e cancelamentos pré-jogo não possuem escalação efetiva.
+- 53 testes aprovados em duas execuções (52 da suíte e 1 novo teste Chromium).
+
+## v0.9.0-dev.05 — feat/interactive-lineup
+
+- Listas dinâmicas de titulares, reservas e não relacionados nas duas telas de escalação.
+- Dropdown e arrastar e soltar pelo cabeçalho; atribuição explícita da função de goleiro.
+- Contadores, avisos de quantidades inválidas e preservação dos atributos e condições durante movimentações.
+- Preserva ordenação por posição dentro das listas e ordem interna das escalações salvas.
+- Sem migração, alterações no motor ou antecipação de outros commits.
+- 49 testes aprovados (48 de referência + 1 novo teste Chromium); teste anterior adaptado à ordenação por grupo.
+
+## v0.9.0-dev.04 — feat/lineup-player-attributes
+
+- Colunas de DEF, CTRL, ATK e OVR na escalação padrão e preparação, com prévia ajustada em tempo real e condições E/L/R no resumo.
+- Prévia de improvisação e condições desconhecidas/inválidas; OVR impresso preservado.
+- Sem migração ou alteração no motor de partidas; mantém listas e ordem das escalações.
+- 47 testes de regressão + 1 teste automatizado de interface Chromium aprovados.
+
+## v0.9.0-dev.03 — feat/player-position-sort
+
+- Ordenação por posição impressa GOL → DEF → MEI → ATA e nome na API e nas telas de elenco e escalação.
+- Resumo da preparação também ordenado por grupo; escalações salvas mantêm a ordem interna.
+- Sem migração ou alteração do motor de partidas.
+- 47 testes aprovados (44 regressão + 3 novos); telas de elenco e escalação verificadas no Chromium.
+
+## v0.9.0-dev.02 — feat/history-delete-match
+
+- Exclusão definitiva de partidas encerradas ou canceladas na tela de histórico e API, com confirmação na interface e controle de versão no servidor.
+- Rascunhos e partidas em andamento devem ser cancelados primeiro.
+- Preserva cadastros, condições físicas já gravadas e outras partidas. Exportações posteriores omitem o jogo excluído.
+- Sem migração adicional ou alteração no motor de partidas.
+- 44 testes aprovados (40 regressão + 4 novos); confirmação e atualização do histórico verificadas no Chromium.
+
+## v0.9.0-dev.01 — feat/editor-delete-player
+
+- Exclusão definitiva do cadastro pelo editor e API; não confundir com agente livre.
+- Ajuste de escalações e rascunhos; bloqueio em partida ativa.
+- Preservação dos snapshots de partidas e do histórico de transferências.
+- Migração automática do SQLite e importação compatível com referências históricas.
+- 40 testes aprovados (33 regressão + 7 novos).
+- Sem mudanças no motor de partidas e sem antecipar os demais commits.
+
+## Base
+
+Interface / API v0.8.0 — 33 testes de referência.
