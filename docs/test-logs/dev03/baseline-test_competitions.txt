@@ -1,0 +1,11 @@
+test_crud_two_editions_and_stable_participation (test_competitions.CompetitionTests.test_crud_two_editions_and_stable_participation) ... ok
+test_delete_dependency_protection (test_competitions.CompetitionTests.test_delete_dependency_protection) ... ok
+test_legacy_migration_and_import_active_game (test_competitions.CompetitionTests.test_legacy_migration_and_import_active_game) ... ok
+test_partial_orphans_conflicts_and_invalid_schema (test_competitions.CompetitionTests.test_partial_orphans_conflicts_and_invalid_schema) ... ok
+test_roundtrip_json_sqlite_and_merge_preview (test_competitions.CompetitionTests.test_roundtrip_json_sqlite_and_merge_preview) ... ok
+test_validation_and_atomic_participants (test_competitions.CompetitionTests.test_validation_and_atomic_participants) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 1.079s
+
+OK

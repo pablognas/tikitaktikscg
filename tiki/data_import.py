@@ -5,14 +5,17 @@ from tempfile import TemporaryDirectory
 from contextlib import closing
 from datetime import datetime, timezone
 from uuid import uuid4
-from . import editor, data_export, match_engine as game
+from . import competitions, editor, data_export, match_engine as game
 from .store import transaction, load, dump, require, RuleError, all_data
 
-TABLES=('teams','players','referees','transfers','matches')
+LEGACY_TABLES=('teams','players','referees','transfers','matches')
+V2_TABLES=(*LEGACY_TABLES,'competitions','editions','participations')
+V3_TABLES=(*V2_TABLES,'competition_groups','group_moves')
+TABLES=(*V3_TABLES,'fixtures')
 MAX_BYTES=100*1024*1024
 SIDES={'home','away'}
 PHASES={'choose','choose_player','choose_action','discard','rough','shoot','renew','reorganize_goal','reorganize_half','reorganize_penalty','penalty','replace_expulsion','replace_keeper','shootout','shootout_reduce','finished','cancelled'}
-COLS={'teams':('id','data'),'players':('id','team_id','data'),'referees':('id','data'),'transfers':('id','player_id','from_team','to_team','data','created_at'),'matches':('id','home','away','status','version','data')}
+COLS={'teams':('id','data'),'players':('id','team_id','data'),'referees':('id','data'),'transfers':('id','player_id','from_team','to_team','data','created_at'),'matches':('id','home','away','status','version','data'),'competitions':('id','data'),'editions':('id','competition_id','season','data'),'participations':('id','edition_id','team_id','data'),'competition_groups':('id','edition_id','name','visual_order','data'),'group_moves':('id','participation_id','from_group_id','to_group_id','sequence','data'),'fixtures':('id','edition_id','home_team_id','away_team_id','status','data')}
 
 def obj(x):
     require(isinstance(x,dict),'Esperado um objeto JSON.'); return x
@@ -34,10 +37,11 @@ def read_sqlite(raw):
             db.row_factory=sqlite3.Row
             db.execute('PRAGMA trusted_schema=OFF'); db.execute('PRAGMA query_only=ON')
             tables={r[0]:r[1] for r in db.execute("SELECT name,type FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%' AND type IN ('table','view')")}
-            require(tables=={t:'table' for t in TABLES},'Banco SQLite não corresponde ao esquema Tiki-Taktiks Card Game.')
+            require(tables in tuple({t:'table' for t in schema} for schema in (TABLES,V3_TABLES,V2_TABLES,LEGACY_TABLES)),'Banco SQLite não corresponde ao esquema Tiki-Taktiks Card Game.')
             require(db.execute('PRAGMA quick_check').fetchone()[0]=='ok','Backup SQLite corrompido.')
             data={}
             for t in TABLES:
+                if t not in tables: continue
                 require(set(r[1] for r in db.execute(f'PRAGMA table_info({t})'))==set(COLS[t]),f'Esquema incompatível: {t}.')
                 data[t]=[]
                 for row in db.execute(f'SELECT * FROM {t} ORDER BY '+('rowid' if t=='matches' else 'id')):
@@ -51,6 +55,8 @@ def read_sqlite(raw):
                     else:
                         require(d.get('id')==row['id'],'ID inconsistente no backup.')
                         if t=='players': require(d.get('team_id')==row['team_id'],'Vínculo inconsistente no backup.')
+                        if t in ('editions','participations','competition_groups','group_moves','fixtures'):
+                            require(all(d.get(k)==row[k] for k in COLS[t] if k not in ('id','data')), 'Vínculo de competição inconsistente no backup.')
                     data[t].append(d)
             return 'all',data
 
@@ -58,9 +64,10 @@ def parse(raw):
     require(0<len(raw)<=MAX_BYTES,'Arquivo vazio ou maior que 100 MiB.',413 if len(raw)>MAX_BYTES else 422)
     if raw.startswith(b'SQLite format 3\x00'): return read_sqlite(raw)
     root=obj(json.loads(raw.decode('utf-8-sig')))
-    require(type(root.get('schema_version')) is int and root['schema_version']==1 and root.get('administrative') is True,'Use um JSON administrativo exportado em Dados (não uma súmula).')
-    scope=root.get('scope'); require(scope in ('all',*TABLES),'Escopo inválido.')
-    data=obj(root.get('data')); require(set(data)==(set(TABLES) if scope=='all' else {scope}),'Categorias ausentes ou inesperadas no arquivo.')
+    require(type(root.get('schema_version')) is int and root['schema_version'] in (1,2,3,4) and root.get('administrative') is True,'Use um JSON administrativo exportado em Dados (não uma súmula).')
+    allowed={1:LEGACY_TABLES,2:V2_TABLES,3:V3_TABLES,4:TABLES}[root['schema_version']]
+    scope=root.get('scope'); require(scope in ('all',*allowed),'Escopo inválido.')
+    data=obj(root.get('data')); require(set(data)==(set(allowed) if scope=='all' else {scope}),'Categorias ausentes ou inesperadas no arquivo.')
     return scope,data
 
 def match_state(m):
@@ -181,11 +188,16 @@ def normalize(table,record):
         return (key,d['home'],d['away'],d['status'],version,dump(d))
     if table=='players':
         p=player({'id':key,**d}); return (key,p['team_id'],dump(p))
+    if table in ('competitions','editions','participations','competition_groups','group_moves','fixtures'):
+        model={'competitions':competitions.Competition,'editions':competitions.Edition,'participations':competitions.Participation,'competition_groups':competitions.Group,'group_moves':competitions.GroupMove,'fixtures':competitions.Fixture}[table]
+        d={'id':key,**model.model_validate(d).model_dump(mode='json')}
+        return tuple(d[k] if k!='data' else dump(d) for k in COLS[table])
     model=editor.Team if table=='teams' else editor.Referee
     d={'id':key,**model.model_validate(d).model_dump(mode='json')}; return (key,dump(d))
 
 def check_references(db):
     require(not db.execute('PRAGMA foreign_key_check').fetchone(),'Referências ausentes entre os registros importados.')
+    competitions.check_group_history(db)
     for t in all_data(db,'teams'):
         if t['default_lineup'] is not None: editor.validate_lineup(db,t['id'],t['default_lineup'])
     active=set(); players={p['id']:p for p in all_data(db,'players')}; refs={r['id'] for r in all_data(db,'referees')}
@@ -203,6 +215,7 @@ def check_references(db):
 def restore(path,raw,mode,preview,confirm):
     try:
         scope,data=parse(raw)
+        if scope=='all': data={t:data.get(t,[]) for t in TABLES}
         require(mode!='replace' or scope=='all','Somente exportações completas podem substituir a campanha.')
         require(preview or mode!='replace' or confirm,'Confirme a substituição integral da campanha.',409)
         rows={}

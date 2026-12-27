@@ -1,0 +1,22 @@
+test_tie_illegal_rough_awards_penalty (test_api.ApiTests.test_tie_illegal_rough_awards_penalty) ... ok
+test_new_flow_draw_then_discard_and_resume (test_api.ApiTests.test_new_flow_draw_then_discard_and_resume) ... ok
+test_keeper_reserve_can_enter_outfield_and_role_penalties (test_api.ApiTests.test_keeper_reserve_can_enter_outfield_and_role_penalties) ... ok
+test_penalty_preview_unknown_empty_and_legacy_maps (test_api.ApiTests.test_penalty_preview_unknown_empty_and_legacy_maps) ... ok
+test_legacy_player_metadata_and_grid_rules (test_api.ApiTests.test_legacy_player_metadata_and_grid_rules) ... ok
+test_import_full_json_and_sqlite_resume (test_api.ApiTests.test_import_full_json_and_sqlite_resume) ... ok
+test_export (test_api.ApiTests.test_export) ... ok
+test_referee_snapshot (test_api.ApiTests.test_referee_snapshot) ... ok
+test_delete_goalkeeper_requires_new_lineup (test_api.ApiTests.test_delete_goalkeeper_requires_new_lineup) ... ok
+test_import_rejects_unmarked_orphan_transfer (test_api.ApiTests.test_import_rejects_unmarked_orphan_transfer) ... ok
+test_delete_match_backup_roundtrip_and_old_backup_recovery (test_api.ApiTests.test_delete_match_backup_roundtrip_and_old_backup_recovery) ... ok
+test_report_initial_lineups_from_preparation_and_preserved_after_substitution (test_api.ApiTests.test_report_initial_lineups_from_preparation_and_preserved_after_substitution) ... ok
+test_manual_kickoff_and_manual_second_half_override (test_api.ApiTests.test_manual_kickoff_and_manual_second_half_override) ... ok
+test_keeper_actions_follow_possession_for_both_sides (test_api.ApiTests.test_keeper_actions_follow_possession_for_both_sides) ... ok
+test_keeper_expulsion_draws_if_no_discards (test_api.ApiTests.test_keeper_expulsion_draws_if_no_discards) ... ok
+test_extra_time_config_and_invalid_schedule (test_api.ApiTests.test_extra_time_config_and_invalid_schedule) ... ok
+test_shootout_sudden_death_and_rotation (test_api.ApiTests.test_shootout_sudden_death_and_rotation) ... ok
+
+----------------------------------------------------------------------
+Ran 17 tests in 82.955s
+
+OK

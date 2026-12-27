@@ -9,7 +9,7 @@ import re
 from fastapi.responses import JSONResponse, Response, FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import Field, StrictInt, StrictBool, ValidationError, model_validator
-from . import editor, match_engine as game, report, data_export, data_import
+from . import editor, match_engine as game, report, data_export, data_import, competitions as comp
 from .store import init, transaction, one, all_data, require, RuleError, dump, load
 
 class CreateMatch(editor.Model):
@@ -36,7 +36,7 @@ class Cancel(Version):
 
 def create_app(db_path=None):
     path=Path(db_path or os.getenv('TIKI_DB','data/tiki.sqlite3')); init(path)
-    app=FastAPI(title='Tiki-Taktiks Card Game — API Global',version='0.9.0-dev.12',description='Protótipo local; edição administrativa e motor de partidas independentes.')
+    app=FastAPI(title='Tiki-Taktiks Card Game — API Global',version='0.10.0-dev.03',description='Protótipo local; edição administrativa e motor de partidas independentes.')
     @app.exception_handler(RuleError)
     async def rule_error(request,exc): return JSONResponse(status_code=exc.status,content={'detail':str(exc)})
     @app.exception_handler(ValidationError)
@@ -47,9 +47,9 @@ def create_app(db_path=None):
     @app.get('/ui', include_in_schema=False)
     def interface(): return FileResponse(web_dir / 'index.html')
     @app.get('/api-info')
-    def root(): return {'name':'Tiki-Taktiks Card Game','version':'0.9.0-dev.12','docs':'/docs','status':'playtest','modules':['editor','match_engine']}
+    def root(): return {'name':'Tiki-Taktiks Card Game','version':'0.10.0-dev.03','docs':'/docs','status':'playtest','modules':['editor','match_engine','competitions']}
     @app.get('/data/export',tags=['Dados'],response_class=Response)
-    def export_data(format:Literal['json','sqlite']='json',scope:Literal['all','teams','players','referees','transfers','matches']='all'):
+    def export_data(format:Literal['json','sqlite']='json',scope:Literal['all','teams','players','referees','transfers','matches','competitions','editions','participations','competition_groups','group_moves','fixtures']='all'):
         """Exportação administrativa. Pode conter decks e escolhas secretas de partidas ativas."""
         require(format!='sqlite' or scope=='all','Backup SQLite deve incluir o banco completo.')
         return data_export.download(path,format,scope)
@@ -67,6 +67,75 @@ def create_app(db_path=None):
         target=path.parent/'backups'/name
         require(target.is_file(),'Backup inexistente.',404)
         return FileResponse(target,filename=name,media_type='application/vnd.sqlite3',headers={'Cache-Control':'no-store'})
+    @app.get('/competitions',tags=['Competições'])
+    def list_competitions():
+        with transaction(path) as db: return all_data(db,'competitions')
+    @app.post('/competitions',status_code=201,tags=['Competições'])
+    def create_competition(body:comp.Competition):
+        with transaction(path,True) as db: return comp.create_competition(db,body)
+    @app.get('/competitions/{cid}',tags=['Competições'])
+    def get_competition(cid:str):
+        with transaction(path) as db: return {**one(db,'competitions',cid),'editions':comp.editions(db,cid)}
+    @app.patch('/competitions/{cid}',tags=['Competições'])
+    def patch_competition(cid:str,body:dict=Body(...)):
+        with transaction(path,True) as db: return comp.patch_competition(db,cid,body)
+    @app.delete('/competitions/{cid}',tags=['Competições'])
+    def delete_competition(cid:str):
+        with transaction(path,True) as db: return comp.delete_competition(db,cid)
+    @app.get('/editions',tags=['Competições'])
+    def list_editions(competition_id:str|None=None):
+        with transaction(path) as db: return comp.editions(db,competition_id)
+    @app.post('/editions',status_code=201,tags=['Competições'])
+    def create_edition(body:comp.Edition):
+        with transaction(path,True) as db: return comp.create_edition(db,body)
+    @app.get('/editions/{eid}',tags=['Competições'])
+    def get_edition(eid:str):
+        with transaction(path) as db: return comp.detail(db,eid)
+    @app.patch('/editions/{eid}',tags=['Competições'])
+    def patch_edition(eid:str,body:dict=Body(...)):
+        with transaction(path,True) as db: return comp.patch_edition(db,eid,body)
+    @app.delete('/editions/{eid}',tags=['Competições'])
+    def delete_edition(eid:str):
+        with transaction(path,True) as db: return comp.delete_edition(db,eid)
+    @app.get('/participations',tags=['Competições'])
+    def list_participations(edition_id:str|None=None):
+        with transaction(path) as db: return comp.list_participations(db) if edition_id is None else comp.participants(db,edition_id)
+    @app.put('/editions/{eid}/participants',tags=['Competições'])
+    def set_participants(eid:str,body:comp.Participants):
+        with transaction(path,True) as db: return comp.set_participants(db,eid,body)
+    @app.get('/competition_groups',tags=['Competições'])
+    def list_groups(edition_id:str|None=None):
+        with transaction(path) as db: return comp.groups(db,edition_id)
+    @app.post('/competition_groups',status_code=201,tags=['Competições'])
+    def create_group(body:comp.Group):
+        with transaction(path,True) as db: return comp.create_group(db,body)
+    @app.patch('/competition_groups/{gid}',tags=['Competições'])
+    def patch_group(gid:str,body:dict=Body(...)):
+        with transaction(path,True) as db: return comp.patch_group(db,gid,body)
+    @app.delete('/competition_groups/{gid}',tags=['Competições'])
+    def delete_group(gid:str):
+        with transaction(path,True) as db: return comp.delete_group(db,gid)
+    @app.get('/group_moves',tags=['Competições'])
+    def group_history(participation_id:str|None=None,edition_id:str|None=None):
+        with transaction(path) as db: return comp.group_history(db,participation_id,edition_id)
+    @app.put('/participations/{pid}/group',tags=['Competições'])
+    def move_participant(pid:str,body:comp.MoveRequest):
+        with transaction(path,True) as db: return comp.move_participant(db,pid,body)
+    @app.get('/fixtures',tags=['Competições'])
+    def list_fixtures(edition_id:str|None=None,team_id:str|None=None,round:str|None=None,status:Literal['scheduled','cancelled']|None=None):
+        with transaction(path) as db: return comp.fixtures(db,edition_id,team_id,round,status)
+    @app.post('/fixtures',status_code=201,tags=['Competições'])
+    def create_fixture(body:comp.Fixture):
+        with transaction(path,True) as db: return comp.create_fixture(db,body)
+    @app.get('/fixtures/{fid}',tags=['Competições'])
+    def get_fixture(fid:str):
+        with transaction(path) as db: return one(db,'fixtures',fid)
+    @app.patch('/fixtures/{fid}',tags=['Competições'])
+    def patch_fixture(fid:str,body:dict=Body(...)):
+        with transaction(path,True) as db: return comp.patch_fixture(db,fid,body)
+    @app.delete('/fixtures/{fid}',tags=['Competições'])
+    def delete_fixture(fid:str):
+        with transaction(path,True) as db: return comp.delete_fixture(db,fid)
     @app.get('/referees',tags=['Árbitros'])
     def referees():
         with transaction(path) as db: return all_data(db,'referees')

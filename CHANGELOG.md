@@ -1,4 +1,27 @@
-# Changelog — desenvolvimento v0.9
+# Changelog — desenvolvimento v0.10
+
+## v0.10.0-dev.03 — feat/manual-fixtures
+
+- Cadastro manual de confrontos por edição, inclusive intergrupos e pares repetidos; rodada, semana, data, observações e situação opcionais/configuráveis conforme modelo.
+- Consulta, filtros, edição de mando, cancelamento/reagendamento e exclusão explícita. Proteção de inscrições vinculadas; nenhuma criação automática de partida ou agenda.
+- Tabela `fixtures` com chaves estrangeiras compostas para participantes da mesma edição; backup JSON esquema 4, leitura dos esquemas 1–3 e SQLite anteriores.
+- Interface e testes específicos; documentação de validação em `docs/VALIDACAO_DEV_03.md`. Entrega para playtest, aguardando aprovação.
+
+## v0.10.0-dev.02 — feat/competition-groups
+
+- Grupos por edição, nomes únicos sem distinção de caixa, ordem visual editável, inscrições inicialmente sem grupo e movimentação manual preservando ID de participação.
+- Histórico persistido de origem/destino, sequência e momento do registro; grupo atual derivado da última movimentação. Sem alteração de pontuação, partidas, regras do motor ou geração de confrontos.
+- Exclusão bloqueada para grupos/participações com histórico; edição protegida se houver grupos.
+- Duas novas tabelas SQLite aditivas, JSON esquema 3, leitura dos esquemas 1/2 e SQLite legados, validação de cadeia de movimentos, backup e rollback.
+- Interface de grupos e histórico, exportação e importação das categorias novas. Testes e validação em `docs/VALIDACAO_DEV_02.md`. Entrega para playtest, aguardando aprovação.
+
+## v0.10.0-dev.01 — feat/competition-editor
+
+- Cadastro de competições reutilizáveis e edições por temporada, com configuração inteira não negativa de pontos (default 3–1–0).
+- Participantes vinculados a equipes existentes; seleção manual, identidade estável por edição/equipe e proteção de dependências em exclusões.
+- Novas tabelas SQLite aditivas; exportação administrativa JSON esquema 2 e SQLite, importação completa e parcial com leitura de backups legados. Merge preserva registros não presentes; replace integral exige confirmação e backup prévio.
+- Tela Competições e categorias de dados integradas ao menu existente. Nenhuma geração de partidas, grupos, classificação ou associação histórica por nome.
+- Regressão e validação específicas registradas em `docs/VALIDACAO_DEV_01.md`. Entrega para playtest, aguardando aprovação.
 
 ## v0.9.0-dev.12 — feat/penalty-shootout
 

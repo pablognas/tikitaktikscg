@@ -26,6 +26,14 @@ def init(path):
         CREATE TABLE IF NOT EXISTS players(id TEXT PRIMARY KEY, team_id TEXT REFERENCES teams(id), data TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS transfers(id INTEGER PRIMARY KEY, player_id TEXT NOT NULL, from_team TEXT REFERENCES teams(id), to_team TEXT REFERENCES teams(id), data TEXT NOT NULL, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
         CREATE TABLE IF NOT EXISTS matches(id TEXT PRIMARY KEY, home TEXT NOT NULL REFERENCES teams(id), away TEXT NOT NULL REFERENCES teams(id), status TEXT NOT NULL, version INTEGER NOT NULL, data TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS competitions(id TEXT PRIMARY KEY, data TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS editions(id TEXT PRIMARY KEY, competition_id TEXT NOT NULL REFERENCES competitions(id), season TEXT NOT NULL, data TEXT NOT NULL, UNIQUE(competition_id,season));
+        CREATE TABLE IF NOT EXISTS participations(id TEXT PRIMARY KEY, edition_id TEXT NOT NULL REFERENCES editions(id), team_id TEXT NOT NULL REFERENCES teams(id), data TEXT NOT NULL, UNIQUE(edition_id,team_id));
+        CREATE TABLE IF NOT EXISTS competition_groups(id TEXT PRIMARY KEY, edition_id TEXT NOT NULL REFERENCES editions(id), name TEXT NOT NULL, visual_order INTEGER NOT NULL CHECK(visual_order>=0), data TEXT NOT NULL, UNIQUE(edition_id,name));
+        CREATE TABLE IF NOT EXISTS group_moves(id TEXT PRIMARY KEY, participation_id TEXT NOT NULL REFERENCES participations(id), from_group_id TEXT REFERENCES competition_groups(id), to_group_id TEXT REFERENCES competition_groups(id), sequence INTEGER NOT NULL CHECK(sequence>0), data TEXT NOT NULL, UNIQUE(participation_id,sequence), CHECK(from_group_id IS NOT to_group_id));
+        CREATE TABLE IF NOT EXISTS fixtures(id TEXT PRIMARY KEY, edition_id TEXT NOT NULL REFERENCES editions(id), home_team_id TEXT NOT NULL, away_team_id TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('scheduled','cancelled')), data TEXT NOT NULL, CHECK(home_team_id<>away_team_id), FOREIGN KEY(edition_id,home_team_id) REFERENCES participations(edition_id,team_id), FOREIGN KEY(edition_id,away_team_id) REFERENCES participations(edition_id,team_id));
+        CREATE INDEX IF NOT EXISTS fixtures_edition ON fixtures(edition_id);
+        CREATE INDEX IF NOT EXISTS groups_edition ON competition_groups(edition_id);
         CREATE INDEX IF NOT EXISTS players_team ON players(team_id);
         CREATE INDEX IF NOT EXISTS matches_status ON matches(status);
         ''')

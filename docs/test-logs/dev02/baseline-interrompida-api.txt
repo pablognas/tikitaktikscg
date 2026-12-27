@@ -1,0 +1,16 @@
+test_active_keepers_duel_wear_and_defense (test_api.ApiTests.test_active_keepers_duel_wear_and_defense) ... ok
+test_data_export_and_restore (test_api.ApiTests.test_data_export_and_restore) ... ok
+test_delete_blocked_during_active_match_then_allowed_after_cancel (test_api.ApiTests.test_delete_blocked_during_active_match_then_allowed_after_cancel) ... ok
+test_delete_finished_match_preserves_other_records (test_api.ApiTests.test_delete_finished_match_preserves_other_records) ... ok
+test_delete_free_agent_is_permanent (test_api.ApiTests.test_delete_free_agent_is_permanent) ... ok
+test_delete_goalkeeper_requires_new_lineup (test_api.ApiTests.test_delete_goalkeeper_requires_new_lineup) ... ok
+test_delete_match_backup_roundtrip_and_old_backup_recovery (test_api.ApiTests.test_delete_match_backup_roundtrip_and_old_backup_recovery) ... ok
+test_delete_match_requires_cancellation_for_draft_or_active (test_api.ApiTests.test_delete_match_requires_cancellation_for_draft_or_active) ... ok
+test_delete_match_requires_current_version_and_existing_id (test_api.ApiTests.test_delete_match_requires_current_version_and_existing_id) ... ok
+test_delete_migrates_legacy_transfer_table_without_losing_records (test_api.ApiTests.test_delete_migrates_legacy_transfer_table_without_losing_records) ... ok
+test_delete_preserves_finished_match_and_transfers_and_restores_both_formats (test_api.ApiTests.test_delete_preserves_finished_match_and_transfers_and_restores_both_formats) ... ok
+test_delete_updates_default_and_draft_lineups (test_api.ApiTests.test_delete_updates_default_and_draft_lineups) ... ok
+test_direct_red_wo (test_api.ApiTests.test_direct_red_wo) ... ok
+test_export (test_api.ApiTests.test_export) ... ok
+test_extra_time_config_and_invalid_schedule (test_api.ApiTests.test_extra_time_config_and_invalid_schedule) ... ok
+test_extra_time_disabled_or_regulation_winner (test_api.ApiTests.test_extra_time_disabled_or_regulation_winner) ... 

@@ -112,3 +112,15 @@ body.sidebar-collapsed{grid-template-columns:minmax(0,1fr)}
 
 /* Commit 11: respeitar a ocultação do calendário adicional no formulário. */
 #extra-minutes[hidden]{display:none}
+
+/* Cadastro de competições (não afeta a mesa). */
+.competition-checks{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px;max-height:45vh;overflow:auto}.competition-checks label{display:flex;align-items:center;gap:8px;margin:0;padding:8px;border:1px solid var(--line);border-radius:6px}.competition-checks input[type=checkbox]{width:auto;flex:none}.competition-teams{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:6px;padding-left:20px}
+
+/* Commit 02: organização administrativa, sem alterar a mesa de jogo. */
+.competition-group-list{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));}
+.competition-group{border:1px solid var(--line,#35443c);border-radius:10px;padding:12px;min-width:0;}
+.competition-group h4{margin:0;overflow-wrap:anywhere;}
+.group-member{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;}
+.group-member span{overflow-wrap:anywhere;}
+.group-history{margin-top:14px;}
+.group-history summary{cursor:pointer;margin-bottom:10px;}

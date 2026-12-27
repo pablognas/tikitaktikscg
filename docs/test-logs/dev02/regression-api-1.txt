@@ -1,0 +1,22 @@
+test_tie_keeps_possession_without_shot (test_api.ApiTests.test_tie_keeps_possession_without_shot) ... ok
+test_legacy_tie_favors_defender (test_api.ApiTests.test_legacy_tie_favors_defender) ... ok
+test_full_match_persists_and_hides (test_api.ApiTests.test_full_match_persists_and_hides) ... ok
+test_penalty_and_yellow_minutes (test_api.ApiTests.test_penalty_and_yellow_minutes) ... ok
+test_multiple_penalty_targets_goal_and_conversion (test_api.ApiTests.test_multiple_penalty_targets_goal_and_conversion) ... ok
+test_mixed_maps_defense (test_api.ApiTests.test_mixed_maps_defense) ... ok
+test_import_invalid_and_missing_refs (test_api.ApiTests.test_import_invalid_and_missing_refs) ... ok
+test_second_yellow_timeline (test_api.ApiTests.test_second_yellow_timeline) ... ok
+test_delete_free_agent_is_permanent (test_api.ApiTests.test_delete_free_agent_is_permanent) ... ok
+test_delete_preserves_finished_match_and_transfers_and_restores_both_formats (test_api.ApiTests.test_delete_preserves_finished_match_and_transfers_and_restores_both_formats) ... ok
+test_delete_match_requires_cancellation_for_draft_or_active (test_api.ApiTests.test_delete_match_requires_cancellation_for_draft_or_active) ... ok
+test_player_order_updates_on_edit_and_transfer (test_api.ApiTests.test_player_order_updates_on_edit_and_transfer) ... ok
+test_report_lineups_without_reserves_and_read_only_legacy_snapshot (test_api.ApiTests.test_report_lineups_without_reserves_and_read_only_legacy_snapshot) ... ok
+test_invalid_kickoff_and_failed_start_do_not_draw (test_api.ApiTests.test_invalid_kickoff_and_failed_start_do_not_draw) ... ok
+test_legacy_match_does_not_allow_active_keeper (test_api.ApiTests.test_legacy_match_does_not_allow_active_keeper) ... ok
+test_extra_time_full_tied_game_and_backup (test_api.ApiTests.test_extra_time_full_tied_game_and_backup) ... ok
+test_shootout_direct_early_win_and_reports (test_api.ApiTests.test_shootout_direct_early_win_and_reports) ... ok
+
+----------------------------------------------------------------------
+Ran 17 tests in 81.802s
+
+OK

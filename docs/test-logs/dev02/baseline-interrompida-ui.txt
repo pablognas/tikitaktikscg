@@ -1,0 +1,18 @@
+test_active_keeper_and_penalty_maps (test_active_keeper_ui.ActiveKeeperUiTests.test_active_keeper_and_penalty_maps) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 11.938s
+
+OK
+test_create_edit_participants_and_data_page (test_competitions_ui.CompetitionUiTests.test_create_edit_participants_and_data_page) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 5.396s
+
+OK
+test_extra_time_form_and_scoreboard (test_extra_time_ui.ExtraTimeUiTests.test_extra_time_form_and_scoreboard) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 6.031s
+
+OK
