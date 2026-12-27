@@ -51,7 +51,9 @@ Proposta: módulo `history.py` como fonte comum de resultados, consumido por `st
 
 Partidas agendadas, rascunhos, ativas ou canceladas não contam na classificação. A finalização de jogo vinculado deve gerar exatamente um resultado na mesma transação de persistência do encerramento; falhas devem ser atômicas. Não alterar desgaste por resultado manual, histórico ou vinculação retroativa. Correção/exclusão de resultado recalcula estatísticas a partir da fonte, sem deltas manuais.
 
-**Ponto de atenção para decidir no Commit 05:** se excluir uma partida do motor vinculada a resultado, deve ficar claro se também se exclui o resultado oficial ou se ele é desvinculado e preservado como registro histórico. Proteger contra inconsistência com política explícita e confirmação; nunca remover resultado ou duplicá-lo por efeito colateral não anunciado. Preservar o comportamento anterior de não reverter condições físicas.
+**Decisão operacional implementada na dev.05 (para validação em playtest):** excluir uma partida do motor desvincula e preserva seu resultado oficial; a exclusão posterior do resultado exige uma segunda confirmação explícita. A partida cancelada libera a reserva do confronto sem criar resultado. A migração deriva resultados avulsos por ID de partidas encerradas, sem associação inferida a edições. Se houver resultado manual no confronto, a vinculação de uma partida antiga exige confirmação de substituição integral.
+
+**Ponto de atenção original do Commit 05:** se excluir uma partida do motor vinculada a resultado, deve ficar claro se também se exclui o resultado oficial ou se ele é desvinculado e preservado como registro histórico. Proteger contra inconsistência com política explícita e confirmação; nunca remover resultado ou duplicá-lo por efeito colateral não anunciado. Preservar o comportamento anterior de não reverter condições físicas.
 
 ### Campos de registro manual (proposta)
 

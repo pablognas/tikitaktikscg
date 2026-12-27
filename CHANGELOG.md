@@ -1,5 +1,13 @@
 # Changelog — desenvolvimento v0.10
 
+## v0.10.0-dev.05 — feat/competition-match-integration
+
+- Jogar confronto por ID, mandos fixos, preparação/retomada pelo fluxo existente e cancelamento que libera a agenda.
+- Histórico único de resultados manuais e jogados: snapshots de placares, gols, cartões, advertências, árbitro e escalações iniciais; finalização e efeitos físicos na mesma transação. WO e disputa separados.
+- Partidas encerradas antigas/avulsas incorporadas com IDs estáveis, vinculação explícita sem reaplicar desgaste, proteção contra conflito e substituição manual somente com confirmação. Excluir motor preserva resultado desvinculado; correções administrativas confirmadas.
+- Índices únicos e validação cruzada, migração aditiva, JSON esquema 7 (leitura 1–6), restauração SQLite e prévia de resultados derivados.
+- 114 testes aprovados (108 anteriores + 6 novos), validação em `docs/VALIDACAO_DEV_05.md`; entrega para playtest, sem Commit 06.
+
 ## v0.10.0-dev.04.1 — complemento de feat/historical-results
 
 - Escalações históricas opcionais por mandante/visitante, titulares/reservas, com nomes livres ou IDs opcionais de jogadores cadastrados; preservação de snapshots, listas parciais, distinção entre desconhecido e vazio, validação de duplicidades.

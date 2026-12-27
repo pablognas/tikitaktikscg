@@ -65,13 +65,14 @@ def parse(raw):
     require(0<len(raw)<=MAX_BYTES,'Arquivo vazio ou maior que 100 MiB.',413 if len(raw)>MAX_BYTES else 422)
     if raw.startswith(b'SQLite format 3\x00'): return read_sqlite(raw)
     root=obj(json.loads(raw.decode('utf-8-sig')))
-    require(type(root.get('schema_version')) is int and root['schema_version'] in (1,2,3,4,5,6) and root.get('administrative') is True,'Use um JSON administrativo exportado em Dados (não uma súmula).')
-    allowed={1:LEGACY_TABLES,2:V2_TABLES,3:V3_TABLES,4:V4_TABLES,5:TABLES,6:TABLES}[root['schema_version']]
+    require(type(root.get('schema_version')) is int and root['schema_version'] in (1,2,3,4,5,6,7) and root.get('administrative') is True,'Use um JSON administrativo exportado em Dados (não uma súmula).')
+    allowed={1:LEGACY_TABLES,2:V2_TABLES,3:V3_TABLES,4:V4_TABLES,5:TABLES,6:TABLES,7:TABLES}[root['schema_version']]
     scope=root.get('scope'); require(scope in ('all',*allowed),'Escopo inválido.')
     data=obj(root.get('data')); require(set(data)==(set(allowed) if scope=='all' else {scope}),'Categorias ausentes ou inesperadas no arquivo.')
     return scope,data
 
 def match_state(m):
+    if m.get('fixture_id') is not None: ident(m['fixture_id'])
     home=ident(m['home']); away=ident(m['away']); require(home!=away,'Partida com equipes iguais.')
     status=m['status']; require(status in ('draft','playing','finished','cancelled'),'Status de partida inválido.')
     minutes=m['minutes']; require(isinstance(minutes,list) and len(minutes) in (10,14) and all(type(x) is int and x>=0 for x in minutes) and all(b>a for a,b in zip(minutes,minutes[1:])),'Minutos-base inválidos.')
@@ -243,10 +244,12 @@ def restore(path,raw,mode,preview,confirm):
                         skipped[t]+=1; continue
                     cols=','.join(COLS[t]); marks=','.join('?' for _ in r)
                     db.execute(f'INSERT INTO {t}({cols}) VALUES({marks})',r); added[t]+=1
+            generated=history.backfill(db)
+            history.check_links(db)
             check_references(db)
-            result={'scope':scope,'mode':mode,'preview':preview,'current':old,'active_matches':active,'incoming':{t:len(v) for t,v in rows.items()},'inserted':added,'skipped':skipped}
+            result={'scope':scope,'mode':mode,'preview':preview,'current':old,'active_matches':active,'incoming':{t:len(v) for t,v in rows.items()},'inserted':added,'skipped':skipped,'generated_results':generated}
             if preview: db.execute('ROLLBACK TO imported')
-            elif any(added.values()) or mode=='replace':
+            elif any(added.values()) or generated or mode=='replace':
                 # Separate read connection sees the committed state, before the transaction commits.
                 name='before-import-'+datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S')+'-'+uuid4().hex[:8]+'.sqlite3'
                 folder=Path(path).parent/'backups'; folder.mkdir(parents=True,exist_ok=True)

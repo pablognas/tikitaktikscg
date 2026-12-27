@@ -271,6 +271,8 @@ def patch_fixture(db, fid, patch):
     require('edition_id' not in patch, 'A edição de origem do confronto é imutável.')
     data={'id':fid,**Fixture.model_validate({**{k:v for k,v in old.items() if k!='id'},**patch}).model_dump(mode='json')}
     check_fixture(db,data)
+    if db.execute("SELECT 1 FROM matches WHERE json_extract(data,'$.fixture_id')=? AND status!='cancelled'",(fid,)).fetchone():
+        require(data==old,'Confronto vinculado a partida do motor; cancele a partida antes de editar a agenda.',409)
     if db.execute('SELECT 1 FROM results WHERE fixture_id=?',(fid,)).fetchone():
         require(all(data[k]==old[k] for k in ('home_team_id','away_team_id','status')), 'Corrija ou exclua o resultado antes de alterar clubes ou situação do confronto.',409)
     db.execute('UPDATE fixtures SET home_team_id=?,away_team_id=?,status=?,data=? WHERE id=?',(data['home_team_id'],data['away_team_id'],data['status'],dump(data),fid))
@@ -279,6 +281,7 @@ def patch_fixture(db, fid, patch):
 
 def delete_fixture(db,fid):
     one(db,'fixtures',fid)
+    require(not db.execute("SELECT 1 FROM matches WHERE json_extract(data,'$.fixture_id')=? AND status!='cancelled'",(fid,)).fetchone(),'Confronto vinculado a partida do motor.',409)
     require(not db.execute('SELECT 1 FROM results WHERE fixture_id=?',(fid,)).fetchone(),'Exclua explicitamente o resultado antes de excluir o confronto.',409)
     db.execute('DELETE FROM fixtures WHERE id=?',(fid,))
     return {'id':fid,'deleted':True}

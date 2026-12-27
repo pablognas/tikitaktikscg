@@ -604,6 +604,8 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(self.c.get(url+'/export?format=txt').status_code,200)
         self.assertEqual(self.call('DELETE',url+f'?version={m["version"]}'),{'id':mid,'deleted':True,'previous_status':'finished'})
         before['matches']=[x for x in before['matches'] if x['id']!=mid]
+        for result in before['results']:
+            if result['match_id']==mid: result['match_id']=None
         self.assertEqual(self.call('GET','/data/export')['data'],before)
         self.assertEqual([x['id'] for x in self.call('GET','/matches')],[other['id']])
         for suffix in ('','/audit','/export?format=txt','/export?format=json'):

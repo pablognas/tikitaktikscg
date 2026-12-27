@@ -21,6 +21,7 @@ class CreateMatch(editor.Model):
     reserve_limit: StrictInt=Field(ge=0,le=5)
     sub_limit: StrictInt=Field(ge=0,le=5)
     competition: str|None=None
+    fixture_id: str|None=Field(default=None,min_length=1)
     shootout_enabled: StrictBool=False
     extra_time_enabled: StrictBool=False
     extra_time_minutes: list[StrictInt]|None=None
@@ -36,7 +37,8 @@ class Cancel(Version):
 
 def create_app(db_path=None):
     path=Path(db_path or os.getenv('TIKI_DB','data/tiki.sqlite3')); init(path)
-    app=FastAPI(title='Tiki-Taktiks Card Game — API Global',version='0.10.0-dev.04.1',description='Protótipo local; edição administrativa e motor de partidas independentes.')
+    with transaction(path,True) as db: history.backfill(db); history.check_links(db)
+    app=FastAPI(title='Tiki-Taktiks Card Game — API Global',version='0.10.0-dev.05',description='Protótipo local; edição administrativa e motor de partidas independentes.')
     @app.exception_handler(RuleError)
     async def rule_error(request,exc): return JSONResponse(status_code=exc.status,content={'detail':str(exc)})
     @app.exception_handler(ValidationError)
@@ -47,7 +49,7 @@ def create_app(db_path=None):
     @app.get('/ui', include_in_schema=False)
     def interface(): return FileResponse(web_dir / 'index.html')
     @app.get('/api-info')
-    def root(): return {'name':'Tiki-Taktiks Card Game','version':'0.10.0-dev.04.1','docs':'/docs','status':'playtest','modules':['editor','match_engine','competitions','history']}
+    def root(): return {'name':'Tiki-Taktiks Card Game','version':'0.10.0-dev.05','docs':'/docs','status':'playtest','modules':['editor','match_engine','competitions','history']}
     @app.get('/data/export',tags=['Dados'],response_class=Response)
     def export_data(format:Literal['json','sqlite']='json',scope:Literal['all','teams','players','referees','transfers','matches','competitions','editions','participations','competition_groups','group_moves','fixtures','results']='all'):
         """Exportação administrativa. Pode conter decks e escolhas secretas de partidas ativas."""
@@ -141,6 +143,7 @@ def create_app(db_path=None):
         with transaction(path) as db: return history.results(db,edition_id,team_id,fixture_id)
     @app.post('/results',status_code=201,tags=['Histórico esportivo'])
     def create_result(body:history.Result):
+        require(body.origin=='manual' and body.match_id is None,'Use o motor ou a vinculação explícita para resultados jogados.')
         with transaction(path,True) as db: return history.save(db,body)
     @app.get('/results/{rid}',tags=['Histórico esportivo'])
     def get_result(rid:str):
@@ -218,23 +221,30 @@ def create_app(db_path=None):
         extra_minutes=game.extra_schedule(body.minutes,body.extra_time_enabled,body.extra_time_minutes)
         with transaction(path,True) as db:
             h=one(db,'teams',body.home); a=one(db,'teams',body.away)
+            fixture=None
+            if body.fixture_id:
+                fixture=history.available_fixture(db,body.fixture_id,body.home,body.away)
+                require(not db.execute('SELECT 1 FROM results WHERE fixture_id=?',(body.fixture_id,)).fetchone(),'Confronto já possui resultado oficial.',409)
             s={**body.model_dump(mode='json'),'extra_time_minutes':extra_minutes,'keeper_rules_version':2,'duel_rules_version':2,'flow_version':2,'timeline_version':2,'penalty_grid_cols':6,'referee':one(db,'referees',body.referee_id),'status':'draft','team_names':{'home':h['name'],'away':a['name']},'preparation':{'home':{'lineup':h['default_lineup'],'conditions':{}},'away':{'lineup':a['default_lineup'],'conditions':{}}}}
+            if fixture: s['competition']=history.fixture_metadata(db,fixture)['competition_name']
+            else: s.pop('fixture_id',None)
             mid=uuid4().hex; db.execute('INSERT INTO matches VALUES(?,?,?,?,?,?)',(mid,body.home,body.away,'draft',0,dump(s))); return view(mid,s,0)
     @app.get('/matches',tags=['Partidas'])
     def matches():
         with transaction(path) as db:
-            return [{'id':r['id'],'home':r['home'],'away':r['away'],'status':r['status'],'version':r['version'],'score':load(r['data']).get('score'),'official_score':load(r['data']).get('official_score'),'shootout_score':load(r['data']).get('shootout',{}).get('score'),'shootout_winner':load(r['data']).get('shootout',{}).get('winner')} for r in db.execute('SELECT * FROM matches ORDER BY rowid')]
+            return [{'id':r['id'],'home':r['home'],'away':r['away'],'status':r['status'],'version':r['version'],'score':load(r['data']).get('score'),'official_score':load(r['data']).get('official_score'),'shootout_score':load(r['data']).get('shootout',{}).get('score'),'shootout_winner':load(r['data']).get('shootout',{}).get('winner'),'fixture_id':load(r['data']).get('fixture_id')} for r in db.execute('SELECT * FROM matches ORDER BY rowid')]
     @app.get('/matches/{mid}',tags=['Partidas'])
     def get_match(mid:str,side:Literal['home','away']|None=None):
         with transaction(path) as db:
             s,v=read_match(db,mid); return view(mid,s,v,side)
     @app.delete('/matches/{mid}',tags=['Partidas'])
     def delete_match(mid:str,version:int=Query(...,ge=0)):
-        """Exclui definitivamente uma partida encerrada ou cancelada, sem desfazer seus efeitos."""
+        """Exclui definitivamente a súmula/auditoria; preserva o resultado esportivo desvinculado, sem desfazer condições físicas."""
         with transaction(path,True) as db:
             s,v=read_match(db,mid)
             check_version(v,version)
             require(s['status'] in ('finished','cancelled'),'Cancele a partida antes de excluí-la. Só partidas encerradas ou canceladas podem ser excluídas.',409)
+            history.detach_on_delete(db,mid)
             db.execute('DELETE FROM matches WHERE id=?',(mid,))
             return {'id':mid,'deleted':True,'previous_status':s['status']}
     @app.put('/matches/{mid}/prepare/{side}',tags=['Partidas'])
@@ -257,6 +267,7 @@ def create_app(db_path=None):
                 for pid in [ls['goalkeeper'],*ls['outfield'],*ls['reserves']]:
                     p=one(db,'players',pid); c=prep['conditions'].get(pid,p['condition']); require(c is not None,f'Condição inicial não informada: {p["name"]} ({pid}).'); p['condition']=editor.Condition.model_validate(c).model_dump(); players[pid]=p
             state=game.new_match(s['home'],s['away'],lineups,players,s['minutes'],s['referee'],s['second_half_possession'],s['reserve_limit'],s['sub_limit'],s['first_possession'],s.get('timeline_version',1),6,s.get('flow_version',2),s.get('duel_rules_version',2),s.get('keeper_rules_version',2),s.get('extra_time_enabled',False),s.get('extra_time_minutes'),s.get('shootout_enabled',False)); state['competition']=s['competition']; state['referee_id']=s['referee_id']; state['team_names']=s.get('team_names') or {side:one(db,'teams',s[side])['name'] for side in game.SIDES}
+            if s.get('fixture_id'): state['fixture_id']=s['fixture_id']
             save(db,mid,state,v+1); return view(mid,state,v+1)
     @app.post('/matches/{mid}/commands',tags=['Partidas'])
     def command(mid:str,body:Cmd):
@@ -266,13 +277,19 @@ def create_app(db_path=None):
             if s['status']=='finished':
                 for pid,p in s['players'].items():
                     original=one(db,'players',pid); original['condition']=p['condition']; db.execute('UPDATE players SET data=? WHERE id=?',(dump(original),pid))
-            save(db,mid,s,v+1); return view(mid,s,v+1,body.side)
+            save(db,mid,s,v+1)
+            if s['status']=='finished': history.snapshot_result(db,mid,s)
+            return view(mid,s,v+1,body.side)
     @app.post('/matches/{mid}/cancel',tags=['Partidas'])
     def cancel(mid:str,body:Cancel):
         with transaction(path,True) as db:
             s,v=read_match(db,mid); check_version(v,body.version); require(s['status'] in ('draft','playing'),'Partida já encerrada.',409)
             s['status']='cancelled'; s['phase']='cancelled'; s['turn']=None; s['cancel_reason']=body.reason
+            s.pop('fixture_id',None)
             save(db,mid,s,v+1); return view(mid,s,v+1)
+    @app.put('/matches/{mid}/fixture/{fid}',tags=['Partidas'])
+    def link_fixture(mid:str,fid:str,confirm:bool=False):
+        with transaction(path,True) as db: return history.link(db,mid,fid,confirm)
     @app.get('/matches/{mid}/audit',tags=['Partidas'])
     def audit(mid:str):
         with transaction(path) as db:

@@ -1,6 +1,41 @@
-# Tiki-Taktiks Card Game — Interface / API v0.10.0-dev.04.1
+# Tiki-Taktiks Card Game — Interface / API v0.10.0-dev.05
 
 **Protótipo de PLAYTEST.** Motor de edição e motor de partidas independentes, coordenados pela API global. Não altera os documentos do projeto nem importa automaticamente regras da gestão de 1872 ou do Futebol XL posicional.
+
+## v0.10.0-dev.05 — Commit 05: integração com o motor de partidas
+
+**PLAYTEST / implementação administrativa.** Base exata: dev.04.1 aprovada. Nenhuma regra esportiva é substituída; motor, editor e exportador de súmula continuam os mesmos. As notas das versões anteriores abaixo são históricas. Não há classificação automática neste commit.
+
+### Jogar e consultar
+
+Em **Competições → edição → Confrontos**, escolha **Jogar** num confronto agendado sem resultado nem partida reservada. Mandante/visitante ficam fixos; escolha o árbitro, posse inicial, calendário de minutos, reservas/substituições e prorrogação/disputa conforme o fluxo existente. Crie a preparação, confira as escalações e inicie. A agenda mostra **Em preparação** ou **Em andamento**, com Preparar/Retomar. O cancelamento da partida libera o confronto para novo jogo, resultado manual, edição ou cancelamento da agenda. Não gera resultado. Nenhum confronto ou partida é criado automaticamente pela administração de competições.
+
+Ao encerrar, a mesma transação registra a atualização do motor, condições físicas (regra anterior) e exatamente um resultado no histórico comum. **Partidas e histórico → Resultados oficiais** reúne manuais e jogadas; a lista do motor é controle/acesso às súmulas, não uma segunda fonte estatística. O resultado contém placares oficial e em campo, regulamentar quando registrado pelo motor, WO, disputa de pênaltis separada, árbitro, gols, amarelos, vermelhos, advertências e escalações iniciais dos dois lados (titulares/reservas), com nomes históricos. Disputas de desempate não criam gols. A data, semana, temporada e nome da competição são obtidos do confronto/edição; avulsas não têm edição inferida, nem data inventada. A origem `played` diferencia a partida do motor do registro `manual`.
+
+### Vincular partidas antigas e corrigir resultados
+
+Partidas encerradas anteriormente são incorporadas automaticamente como resultados avulsos pelo ID da partida, inclusive na migração. A associação a uma edição nunca é deduzida de nomes, datas ou placares. Escolha **Vincular partida encerrada** na agenda e selecione a partida compatível com os mandos. A associação atualiza o mesmo resultado avulso, sem reaplicar condições físicas; repetição idêntica é idempotente. Se o confronto já tiver resultado manual, é necessário confirmar sua substituição integral (inclusive detalhes) pelo registro jogado. Um confronto com resultado jogado preservado não pode ser substituído por outro por essa ação. Não se tenta descobrir duplicidades sem associação: se uma partida antiga também foi digitada como resultado independente, revise e exclua explicitamente a duplicata manual, se for o mesmo jogo.
+
+**Política de integridade:** enquanto a partida do motor reserva o confronto, o cadastro do confronto fica bloqueado para edição/exclusão. A associação é única; resultado manual conflitante é rejeitado. Corrigir resultado oficial exige confirmação e preserva origem, vínculo, clubes e edição do resultado associado ao motor; a correção não reescreve a súmula nem altera desgaste. Excluir uma partida encerrada remove súmula, auditoria e estado do motor, mas mantém o resultado oficial, escalações, gols e cartões, com `match_id=null`. A interface informa isso antes de confirmar. Se também quiser excluir o resultado, faça essa segunda ação explicitamente; a exclusão direta de um resultado ainda associado ao motor é bloqueada. Nenhum efeito físico é revertido.
+
+### API e persistência
+
+| Método | Rota | Comportamento |
+|---|---|---|
+| POST | `/matches` | Campo opcional `fixture_id`; os mandos enviados devem coincidir com os da agenda. Competição vem do cadastro. Sem ID, partida avulsa como antes. |
+| GET | `/matches` e `/matches/{mid}` | Exibe o vínculo `fixture_id` quando existe; estados e privacidade do motor preservados. |
+| PUT | `/matches/{mid}/fixture/{fid}?confirm=false` | Associa partida encerrada avulsa, retornando o resultado histórico; `confirm=true` autoriza substituir resultado manual naquele confronto. |
+| GET | `/results` | Fonte comum de resultados; filtros anteriores preservados. `origin` pode ser `manual` ou `played`; `match_id` opcional. |
+| PATCH / DELETE | `/results/{rid}?confirm=true` | Correções com confirmação; não permite mudar associação/origem, nem excluir resultado associado. |
+| DELETE | `/matches/{mid}?version=N` | Mantém resultado histórico desvinculado, se houver. |
+
+Não há nova tabela. `fixture_id` fica no JSON de `matches`; `match_id` e origem ficam no JSON de `results`. Dois índices únicos parciais protegem uma reserva de confronto e um resultado por partida. `results.fixture_id` continua único e referenciado por FK. A API e a restauração validam referências cruzadas, estados e mandos. O status persistido da agenda permanece `scheduled`/`cancelled`; preparação/andamento/conclusão são derivados da associação e do resultado. A API global controla a transação de finalização; `match_engine.py` não acessa SQLite.
+
+### Migração, backup e rollback
+
+Encerre o servidor da dev.04.1, copie `data/tiki.sqlite3` (ou o banco de `TIKI_DB`), extraia dev.05 em pasta separada, copie o banco e execute `python main.py`. Migração idempotente: cria os índices e deriva um resultado avulso por partida encerrada antiga, com ID determinístico; não toca nos registros manuais nem nos jogos ativos/cancelados, não reaplica condições físicas. Se um legado não tem escalação inicial congelada, permanece desconhecida. Backup JSON passa ao esquema **7**, com leitura dos esquemas 1–6; SQLite antigo e novo são aceitos. A prévia de importação informa `generated_results` (resultados derivados que não estavam no arquivo), sem alterar dados. Backups parciais continuam disponíveis, mas uma associação requer suas dependências: use backup integral para restaurar confrontos, partidas e resultados juntos. Não há tentativa de adivinhar correspondências históricas. Para retornar à dev.04.1, restaure a cópia anterior à migração em instalação separada; preserve também backup dev.05. Não abra um banco dev.05 na versão antiga.
+
+Validação e limitações em `docs/VALIDACAO_DEV_05.md`, logs em `docs/test-logs/dev05/`. O próximo commit é 06 (classificação automática), somente após aprovação do usuário.
 
 ## Instalação (Python 3.10+)
 
@@ -26,7 +61,7 @@ Abra http://127.0.0.1:8000/docs (Swagger: escolha o endpoint, clique em **Try it
 - `tiki/api.py`: fachada HTTP, validação, preparação, controle de versões e transações; comunica os dois motores.
 - `tiki/report.py`: exportação dos eventos da partida em TXT e JSON.
 - `tiki/competitions.py`: cadastro de competições, edições, participantes, grupos e confrontos manuais, independente do motor de partidas.
-- `tiki/history.py`: resultados oficiais manuais, eventos históricos individuais e escalações históricas, independente do motor de partidas.
+- `tiki/history.py`: fonte comum de resultados oficiais, manuais e jogados; snapshots históricos, associação por ID e validação, coordenados pela API global.
 - `tiki/store.py`: persistência SQLite; `teams`, `players`, `referees`, `transfers`, `matches`, `competitions`, `editions`, `participations`, `competition_groups`, `group_moves`, `fixtures`, `results`. O estado completo das partidas é armazenado em JSON; IDs de equipes/jogadores são estáveis.
 - `tests/test_api.py`: testes integrados executáveis por `python -m unittest discover -s tests -v`.
 

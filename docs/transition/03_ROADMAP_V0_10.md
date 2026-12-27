@@ -1,6 +1,6 @@
 # Roadmap incremental — v0.10.0
 
-**Base:** `0.9.0-dev.12` (ZIP original). **Estado atual:** 4/10 implementados; Commits 01 a 03 aprovados, Commit 04 revisado na dev.04.1, aguardando aprovação. O usuário aceitou a ordem em 27/12/2026. Não executar vários commits na mesma entrega. Cada pacote é cumulativo e completo, e o próximo só começa depois da aprovação do anterior.
+**Base:** `0.9.0-dev.12` (ZIP original). **Estado atual:** 5/10 implementados; Commits 01 a 04 (incluindo revisão dev.04.1) aprovados; Commit 05 implementado na dev.05, aguardando playtest/aprovação. O usuário aceitou a ordem em 27/12/2026. Não executar vários commits na mesma entrega. Cada pacote é cumulativo e completo, e o próximo só começa depois da aprovação do anterior.
 
 ## Ordem e limites de escopo
 
@@ -30,11 +30,13 @@ Aceitação: registro de placar histórico sem atletas/árbitro, placar e cartõ
 
 **Complemento expresso do usuário (dev.04.1):** registrar escalações históricas opcionais de mandante e visitante, separando titulares e reservas. Preservar nomes históricos e IDs opcionais; permitir listas parciais ou desconhecidas, sem impor regras do motor. Consultar e corrigir; manter backups e testes. Commit 05 somente após aprovação da revisão.
 
-### [ ] 05 — Integração com o motor de partidas (`feat/competition-match-integration`)
+### [x] 05 — Integração com o motor de partidas (`feat/competition-match-integration`)
 
 Entrega `dev.05`. Botão Jogar em confronto; preparar com mandos e identidade do confronto; persistir vínculo e registrar resultado/cartões após conclusão em transação única; vincular partidas encerradas antigas por ação explícita; tratar cancelamento, exclusão e conflitos. Registrar também partidas avulsas no histórico comum sem duplicidade (inclusive legado conforme migração ou leitura explicitamente definida). Não inferir edição por texto.
 
 Aceitação: finalizar partida normal, prorrogação, disputa e WO conforme regras existentes; obter resultado único com gols oficiais/cartões, não contabilizar rascunho/cancelada; persistir vínculo ao retomar; repetir comando/vinculação sem duplicar; validar mandos; não substituir resultado manual sem confirmação; verificar política de exclusão/desvinculação. Não recalcular desgaste na vinculação. Testar restauração no meio do jogo e após encerramento.
+
+**Entrega dev.05:** política de exclusão preserva resultado oficial desvinculado; jogos encerrados legados viram resultados avulsos por ID sem inferir edição. Cancelamento libera a agenda. Relatório em `../VALIDACAO_DEV_05.md`.
 
 ### [ ] 06 — Classificação automática (`feat/competition-standings`)
 
@@ -76,4 +78,4 @@ Aceitação: atualizar banco v0.9 realista de teste, importar JSON/SQLite legado
 | 04 | Implementado em dev.04; aguardando aprovação |
 | 05 a 10 | Não iniciados |
 
-Próximo: **Commit 05 — Integração com o motor de partidas**, somente após aprovação do Commit 04. A cada entrega, registrar versão-base real, mudanças, testes efetivamente executados, migrações e decisões técnicas. Guardar ZIP de cada dev.NN; não editar o ZIP anterior. O usuário aprova, reprova ou pede correção (ex.: `dev.01.1`) antes de avançar.
+Próximo: **Commit 06 — Classificação automática**, somente após aprovação da dev.05. A cada entrega, registrar versão-base real, mudanças, testes efetivamente executados, migrações e decisões técnicas. Guardar ZIP de cada dev.NN; não editar o ZIP anterior. O usuário aprova, reprova ou pede correção (ex.: `dev.01.1`) antes de avançar.
