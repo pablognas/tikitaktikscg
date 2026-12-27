@@ -1,4 +1,4 @@
-"""Cadastro de competições, edições e participantes. Grupos e agenda manual, sem resultados."""
+"""Cadastro de competições, edições e participantes. Grupos e agenda manual, independente do motor de partidas."""
 from uuid import uuid4
 from datetime import datetime, timezone, date
 from pydantic import Field, StrictInt, model_validator, field_validator
@@ -119,6 +119,7 @@ def set_participants(db, eid, body):
         if tid not in wanted:
             require(not db.execute('SELECT 1 FROM group_moves WHERE participation_id=?', (p['id'],)).fetchone(), 'Participação com histórico de grupos não pode ser removida.', 409)
             require(not db.execute('SELECT 1 FROM fixtures WHERE edition_id=? AND (home_team_id=? OR away_team_id=?)', (eid,tid,tid)).fetchone(), 'Participação vinculada a confronto não pode ser removida.', 409)
+            require(not db.execute('SELECT 1 FROM results WHERE edition_id=? AND (home_team_id=? OR away_team_id=?)',(eid,tid,tid)).fetchone(),'Participação com resultado oficial não pode ser removida.',409)
             db.execute('DELETE FROM participations WHERE id=?', (p['id'],))
     for tid in body.team_ids:
         if tid not in current:
@@ -270,11 +271,14 @@ def patch_fixture(db, fid, patch):
     require('edition_id' not in patch, 'A edição de origem do confronto é imutável.')
     data={'id':fid,**Fixture.model_validate({**{k:v for k,v in old.items() if k!='id'},**patch}).model_dump(mode='json')}
     check_fixture(db,data)
+    if db.execute('SELECT 1 FROM results WHERE fixture_id=?',(fid,)).fetchone():
+        require(all(data[k]==old[k] for k in ('home_team_id','away_team_id','status')), 'Corrija ou exclua o resultado antes de alterar clubes ou situação do confronto.',409)
     db.execute('UPDATE fixtures SET home_team_id=?,away_team_id=?,status=?,data=? WHERE id=?',(data['home_team_id'],data['away_team_id'],data['status'],dump(data),fid))
     return data
 
 
 def delete_fixture(db,fid):
     one(db,'fixtures',fid)
+    require(not db.execute('SELECT 1 FROM results WHERE fixture_id=?',(fid,)).fetchone(),'Exclua explicitamente o resultado antes de excluir o confronto.',409)
     db.execute('DELETE FROM fixtures WHERE id=?',(fid,))
     return {'id':fid,'deleted':True}

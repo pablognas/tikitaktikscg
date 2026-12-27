@@ -124,3 +124,11 @@ body.sidebar-collapsed{grid-template-columns:minmax(0,1fr)}
 .group-member span{overflow-wrap:anywhere;}
 .group-history{margin-top:14px;}
 .group-history summary{cursor:pointer;margin-bottom:10px;}
+
+/* Historical squads: independent of the playable lineup editor. */
+#historical-lineups [data-lineup-role]{border-top:1px solid var(--line);padding:10px 0}
+#historical-lineups .add-historical-player{margin-top:8px}
+.historical-lineup-player{align-items:end;margin:10px 0}
+.historical-lineup-details{border-top:1px solid var(--line);margin-top:12px;padding-top:12px;overflow-wrap:anywhere}
+.historical-lineup-details section{margin:12px 0}
+.historical-lineup-details ol{padding-left:22px}

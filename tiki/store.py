@@ -32,6 +32,8 @@ def init(path):
         CREATE TABLE IF NOT EXISTS competition_groups(id TEXT PRIMARY KEY, edition_id TEXT NOT NULL REFERENCES editions(id), name TEXT NOT NULL, visual_order INTEGER NOT NULL CHECK(visual_order>=0), data TEXT NOT NULL, UNIQUE(edition_id,name));
         CREATE TABLE IF NOT EXISTS group_moves(id TEXT PRIMARY KEY, participation_id TEXT NOT NULL REFERENCES participations(id), from_group_id TEXT REFERENCES competition_groups(id), to_group_id TEXT REFERENCES competition_groups(id), sequence INTEGER NOT NULL CHECK(sequence>0), data TEXT NOT NULL, UNIQUE(participation_id,sequence), CHECK(from_group_id IS NOT to_group_id));
         CREATE TABLE IF NOT EXISTS fixtures(id TEXT PRIMARY KEY, edition_id TEXT NOT NULL REFERENCES editions(id), home_team_id TEXT NOT NULL, away_team_id TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('scheduled','cancelled')), data TEXT NOT NULL, CHECK(home_team_id<>away_team_id), FOREIGN KEY(edition_id,home_team_id) REFERENCES participations(edition_id,team_id), FOREIGN KEY(edition_id,away_team_id) REFERENCES participations(edition_id,team_id));
+        CREATE TABLE IF NOT EXISTS results(id TEXT PRIMARY KEY, fixture_id TEXT UNIQUE REFERENCES fixtures(id), edition_id TEXT REFERENCES editions(id), home_team_id TEXT NOT NULL REFERENCES teams(id), away_team_id TEXT NOT NULL REFERENCES teams(id), data TEXT NOT NULL, CHECK(home_team_id<>away_team_id), FOREIGN KEY(edition_id,home_team_id) REFERENCES participations(edition_id,team_id), FOREIGN KEY(edition_id,away_team_id) REFERENCES participations(edition_id,team_id));
+        CREATE INDEX IF NOT EXISTS results_edition ON results(edition_id);
         CREATE INDEX IF NOT EXISTS fixtures_edition ON fixtures(edition_id);
         CREATE INDEX IF NOT EXISTS groups_edition ON competition_groups(edition_id);
         CREATE INDEX IF NOT EXISTS players_team ON players(team_id);
@@ -46,6 +48,12 @@ def init(path):
                 db.execute('INSERT INTO transfers_dev01 SELECT id,player_id,from_team,to_team,data,created_at FROM transfers')
                 db.execute('DROP TABLE transfers')
                 db.execute('ALTER TABLE transfers_dev01 RENAME TO transfers')
+            # dev.04.1: optional historical lineups inside the existing result JSON.
+            for row in db.execute('SELECT id,data FROM results').fetchall():
+                data=load(row['data'])
+                if 'lineups' not in data:
+                    data['lineups']={side:{'starters':None,'reserves':None} for side in ('home','away')}
+                    db.execute('UPDATE results SET data=? WHERE id=?',(dump(data),row['id']))
             db.commit()
         except BaseException:
             db.rollback(); raise

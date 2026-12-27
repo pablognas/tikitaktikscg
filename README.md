@@ -1,4 +1,4 @@
-# Tiki-Taktiks Card Game — Interface / API v0.10.0-dev.03
+# Tiki-Taktiks Card Game — Interface / API v0.10.0-dev.04.1
 
 **Protótipo de PLAYTEST.** Motor de edição e motor de partidas independentes, coordenados pela API global. Não altera os documentos do projeto nem importa automaticamente regras da gestão de 1872 ou do Futebol XL posicional.
 
@@ -26,12 +26,13 @@ Abra http://127.0.0.1:8000/docs (Swagger: escolha o endpoint, clique em **Try it
 - `tiki/api.py`: fachada HTTP, validação, preparação, controle de versões e transações; comunica os dois motores.
 - `tiki/report.py`: exportação dos eventos da partida em TXT e JSON.
 - `tiki/competitions.py`: cadastro de competições, edições, participantes, grupos e confrontos manuais, independente do motor de partidas.
-- `tiki/store.py`: persistência SQLite; `teams`, `players`, `referees`, `transfers`, `matches`, `competitions`, `editions`, `participations`, `competition_groups`, `group_moves`, `fixtures`. O estado completo das partidas é armazenado em JSON; IDs de equipes/jogadores são estáveis.
+- `tiki/history.py`: resultados oficiais manuais, eventos históricos individuais e escalações históricas, independente do motor de partidas.
+- `tiki/store.py`: persistência SQLite; `teams`, `players`, `referees`, `transfers`, `matches`, `competitions`, `editions`, `participations`, `competition_groups`, `group_moves`, `fixtures`, `results`. O estado completo das partidas é armazenado em JSON; IDs de equipes/jogadores são estáveis.
 - `tests/test_api.py`: testes integrados executáveis por `python -m unittest discover -s tests -v`.
 
 O banco nasce vazio. Não foram inventados atributos de cartas nem resultados oficiais do cenário.
 
-**Atualização v0.10:** veja [Commit 03 — cadastro manual de confrontos](#v0100-dev03--commit-03-cadastro-manual-de-confrontos) ao final deste README. As seções de versões anteriores são mantidas como histórico; os backups atuais usam esquema JSON 4, com leitura dos esquemas 1, 2 e 3.
+**Atualização v0.10:** veja o complemento 04.1 — escalações históricas ao final deste README. As seções anteriores são mantidas como histórico; os backups atuais usam esquema JSON 6, com leitura dos esquemas 1 a 5.
 
 ## Cadastro
 
@@ -604,3 +605,79 @@ Backup administrativo JSON esquema **4**, leitura 1–3. SQLite completo passa a
 ### Testes
 
 Execute `python -m unittest discover -s tests -p 'test_fixtures.py' -v`, `python -m unittest discover -s tests -p 'test_fixtures_ui.py' -v`, suítes anteriores e `node --check web/app.js`. Veja `docs/VALIDACAO_DEV_03.md` e `docs/test-logs/dev03/`. O Commit 04 só começa após aprovação explícita da dev.03.
+
+
+## v0.10.0-dev.04 — Commit 04: histórico esportivo e resultados manuais
+
+Na edição da competição, use **Registrar resultado** na agenda de um confronto agendado. Informe o placar oficial; os clubes e edição já estão vinculados. A linha aparece como Concluído, com placar e detalhes; o filtro de situação inclui Concluído. Para corrigir ou excluir, use as ações próprias e confirme. Ao excluir o resultado, o confronto permanece agendado. Não se cria partida do motor.
+
+Para cadastrar um jogo histórico sem confronto, inclusive amistoso, abra **Partidas e histórico → + Resultado manual**. Selecione clubes existentes e, opcionalmente, uma edição (ambos devem estar inscritos). Nome histórico da competição, temporada, semana, data, ordem esportiva, estádio, árbitro e observações podem ser preenchidos conforme as fontes disponíveis. Não é obrigatório cadastrar árbitros ou atletas fictícios. O histórico manual aparece em painel separado do histórico de partidas do motor. Não recadastre manualmente um jogo já jogado que pretende vincular no Commit 05.
+
+### Gols e sanções individuais
+
+Use **+ Adicionar evento** para registrar cada gol, gol contra, amarelo, vermelho ou advertência verbal. Selecione a equipe que o atleta representava naquele jogo e um jogador cadastrado, ou digite o nome histórico sem vínculo ao cadastro. Minuto (inteiro não negativo) e observações são opcionais. O jogador selecionado preenche o nome, que é preservado como snapshot; a equipe atual não determina a equipe histórica. É possível lançar vários gols e cartões do mesmo atleta. No gol contra, o gol é creditado ao adversário do atleta. Em expulsão por segundo amarelo, registre dois amarelos e um vermelho, em eventos separados. Não há dedução de suspensões nem efeitos físicos.
+
+Os totais por equipe são opcionais, independentes da cobertura dos eventos individuais: vazio/null = desconhecido; zero = ausência confirmada. Se todos os cartões estiverem identificados, o botão **Usar eventos como totais de cartões** preenche os quatro totais. Se só parte dos autores for conhecida, mantenha o total informado pela fonte ou desconhecido. Não há obrigação de que o número de eventos seja igual ao total, mas não pode excedê-lo. Advertências verbais não entram nos cartões. Gols identificados não podem exceder o placar em campo quando conhecido.
+
+Placar oficial, placar em campo (especialmente WO), placar regulamentar e disputa de pênaltis são separados; gols da disputa não integram os eventos de gol da partida. Se não houver WO, o placar em campo, quando fornecido, deve ser igual ao oficial. A disputa exige empate em campo e vencedor. WO pode ter placar em campo desconhecido. Não se presume cronologia ausente: temporada e ordem explícita, semana ou data ordenam os registros; referências diferentes na mesma temporada não são necessariamente comparáveis, use ordem explícita uniforme quando necessário. Temporadas numéricas são ordenadas numericamente; rótulos não numéricos, lexicalmente; faltas de informação aparecem sinalizadas.
+
+### API
+
+`GET /results` (filtros opcionais `edition_id`, `team_id`, `fixture_id`); `GET /results/{rid}`; `POST /results`; `PATCH /results/{rid}?confirm=true`; `DELETE /results/{rid}?confirm=true`. Exemplo fictício, substitua IDs pelos seus:
+
+```json
+{
+  "home_team_id": "ID-A",
+  "away_team_id": "ID-B",
+  "official_score": {"home": 2, "away": 1},
+  "season": "1872",
+  "week": 5,
+  "yellow_cards": {"home": 1, "away": null},
+  "events": [
+    {"side": "home", "type": "goal", "player_name": "Atleta histórico", "minute": 12},
+    {"side": "home", "type": "yellow_card", "player_name": "Atleta histórico", "minute": 40}
+  ]
+}
+```
+
+Campos opcionais: `fixture_id`, `edition_id`, `competition_name`, `season`, `week`, `date`, `sport_order`, `field_score`, `regulation_score`, `shootout_score`, `wo`, `yellow_cards`, `red_cards`, `events`, `stadium`, `referee`, `notes`. O evento admite `player_id`, `minute`, `notes` opcionais; `side`, `type`, `player_name` obrigatórios. Tipos: `goal`, `own_goal`, `yellow_card`, `red_card`, `warning`. `origin` é `manual` e `match_id` permanece null neste commit. Se houver confronto, a edição e os mandos devem coincidir; resultado único por confronto, sem resultado em confronto cancelado. IDs históricos de jogadores são snapshots sem FK ao elenco atual, validados para novas seleções e preservados após exclusão. Não se altera energia, lesão, risco, elenco ou estado de partida. Proteção contra exclusão de confronto/inscrição vinculada e alteração de mando/situação incompatível. Sem classificação, títulos, retrospectos automáticos, vinculação ao motor ou geração de agenda nesta etapa.
+
+### Migração e rollback
+
+Encerre a dev.03, copie o banco (`data/tiki.sqlite3` ou `TIKI_DB`) para um local seguro e mantenha a pasta antiga. Extraia a dev.04 separadamente, copie o banco e execute `python main.py`. Migração aditiva e idempotente: nova tabela `results` e índice, sem inventar resultados. O backup JSON usa esquema **5** (leitura 1–4) e a categoria `results` pode ser exportada isoladamente. O SQLite completo contém doze tabelas. Importe equipes, competições, edições, inscrições e confrontos antes dos resultados, se usar categorias separadas. Merge preserva dados não contidos no backup, preview não grava, conflitos abortam, replace integral exige confirmação e cria backup; restore de legado confirmado esvazia os novos resultados. Rollback para dev.03 exige o banco pré-migração; preserve também uma cópia dev.04 para não perder registros manuais.
+
+Validação: `python -m unittest discover -s tests -v`, `node --check web/app.js`; veja `docs/VALIDACAO_DEV_04.md` e `docs/test-logs/dev04/`. Etapa incremental, não commit Git. Aguardando aprovação para Commit 05.
+
+
+## v0.10.0-dev.04.1 — Complemento do Commit 04: escalações históricas
+
+Em **Partidas e histórico → + Resultado manual**, ou **Competições → Edição → Confrontos → Registrar resultado**, expanda **Escalações históricas (opcionais)**. Há quatro listas independentes: titulares e reservas do mandante e do visitante. Use `+ Adicionar titular` / `+ Adicionar reserva`, selecione um jogador cadastrado (de qualquer equipe atual) ou digite um nome histórico livre, e salve. A ordem de inclusão é mantida. A lista pode ser parcial, sem imposição dos limites da escalação jogável. Marque a lista como informada mesmo se estiver vazia; desmarcá-la mantém a informação desconhecida ao salvar. Consulte a escalação em Gols, cartões e detalhes; use Corrigir resultado para modificar, com a confirmação anterior.
+
+Dados permanecem históricos: nomes e IDs opcionais são snapshots, independentes do elenco atual. Um ID não pode aparecer duas vezes na mesma partida (inclusive em lados diferentes ou titular/reserva); nomes livres repetidos na mesma equipe são rejeitados, sem distinguir caixa. Homônimos com IDs distintos são permitidos. Nome livre e ID não são automaticamente conciliados por texto. A escalação não é inferida pelo elenco atual nem pelos autores dos eventos; um gol/cartão pode ser informado sem conhecer a lista completa. Nenhum efeito físico, escalação padrão, contrato ou suspensão é alterado. Nenhuma formação, posição, substituição ou minuto de participação é inferido.
+
+### API e armazenamento
+
+Os endpoints `/results` e `/results/{rid}` permanecem. Campo opcional `lineups` no objeto resultado (exemplo parcial):
+
+```json
+{
+  "lineups": {
+    "home": {
+      "starters": [{"player_id": "ID-CADASTRADO", "player_name": "Nome histórico"}],
+      "reserves": [{"player_name": "Reserva antigo"}]
+    },
+    "away": {
+      "starters": null,
+      "reserves": []
+    }
+  }
+}
+```
+
+Cada entrada exige `player_name` não vazio; `player_id` é opcional. `null` significa lista desconhecida; `[]` lista explicitamente vazia; lista com nomes pode ser parcial. Não há marcador de completude além da distinção desconhecida/vazia. PATCH sem `lineups` preserva as listas; PATCH com `lineups` substitui o objeto completo, portanto envie as quatro listas que deseja conservar. IDs já presentes no resultado podem continuar mesmo após exclusão do atleta; novas seleções de IDs exigem cadastro existente. Importação aceita snapshots com nomes e IDs históricos, mesmo sem cadastro atual.
+
+### Migração e rollback
+
+Pare o servidor, copie `data/tiki.sqlite3` (ou `TIKI_DB`) antes da atualização, extraia a dev.04.1 em pasta separada e copie o banco. Execute `python main.py`. Nenhuma tabela nova: migração idempotente do JSON de `results`, adicionando `lineups` desconhecidas aos resultados antigos; mantém todos os outros dados. Backup administrativo JSON esquema 6, leitura 1–5; o SQLite tem as mesmas tabelas e a importação usa os mesmos validadores. Exportação parcial de `results` inclui escalações. Restore integral de um backup antigo pode substituir listas já preenchidas por desconhecidas; requer confirmação e backup automático. Para voltar à dev.04 use a cópia pré-migração, não o banco atualizado; preserve separadamente o backup mais recente para evitar perda de escalações.
+
+Testes: `python -m unittest discover -s tests -v`; `node --check web/app.js`. Relatório `docs/VALIDACAO_DEV_04_1.md`, logs `docs/test-logs/dev04_1/`. Complemento administrativo solicitado expressamente; nenhuma regra esportiva substituída. Commit 05 não iniciado, aguardando aprovação desta revisão.

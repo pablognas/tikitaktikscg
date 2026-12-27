@@ -369,7 +369,7 @@ class ApiTests(unittest.TestCase):
     def test_data_export_and_restore(self):
         self.seed(); m=self.start(self.draft()); m=self.choose(m,'away')
         # A exportação administrativa é completa; a súmula permanece pública.
-        data=self.call('GET','/data/export')['data']; self.assertEqual(set(data),{'teams','players','referees','transfers','matches','competitions','editions','participations','competition_groups','group_moves','fixtures'})
+        data=self.call('GET','/data/export')['data']; self.assertEqual(set(data),{'teams','players','referees','transfers','matches','competitions','editions','participations','competition_groups','group_moves','fixtures','results'})
         self.assertEqual(len(data['teams']),2); self.assertEqual(len(data['referees']),1)
         state=data['matches'][0]; self.assertEqual(state['version'],m['version']); self.assertIn('deck',state['sides']['away']); self.assertIn('away',state['choices'])
         for scope in data:
@@ -995,7 +995,8 @@ class ApiTests(unittest.TestCase):
 
     def test_shootout_direct_early_win_and_reports(self):
         m=self.shootout_game(saves=True); self.assertEqual((m['round'],m['turn']), (10,'home'))
-        self.assertNotIn('shootout_available',m); self.assertEqual(m['penalty_preview']['shooters'],{})
+        # Consultar explicitamente o defensor: o último comando pode devolver a visão privada do cobrador.
+        m=self.state(m,'away'); self.assertNotIn('shootout_available',m); self.assertEqual(m['penalty_preview']['shooters'],{})
         before={p:x['condition'] for p,x in m['players'].items()}
         keeper=self.ids['home'][0]; reserve=self.ids['home'][-1]
         self.cmd(m,'home','shootout_kick',{'player':reserve},422)

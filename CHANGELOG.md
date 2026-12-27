@@ -1,5 +1,20 @@
 # Changelog — desenvolvimento v0.10
 
+## v0.10.0-dev.04.1 — complemento de feat/historical-results
+
+- Escalações históricas opcionais por mandante/visitante, titulares/reservas, com nomes livres ou IDs opcionais de jogadores cadastrados; preservação de snapshots, listas parciais, distinção entre desconhecido e vazio, validação de duplicidades.
+- Inclusão, consulta e correção no formulário/histórico de resultados existentes, sem alterar elencos ou condições físicas; eventos continuam independentes das listas.
+- Migração do JSON de resultados sem nova tabela; backup JSON esquema 6 com leitura 1–5 e SQLite compatível. Rollback por backup pré-migração.
+- 108 testes aprovados (104 anteriores + 4 novos) e relatório `docs/VALIDACAO_DEV_04_1.md`; aguarda aprovação, sem início do Commit 05.
+
+## v0.10.0-dev.04 — feat/historical-results
+
+- Resultados manuais independentes do motor, vinculados a confronto/edição ou avulsos, incluindo amistosos; placar oficial, campo, regulamentar, disputa e WO separados. Correção e exclusão com confirmação e proteção de dependências.
+- Gols, gols contra, amarelos, vermelhos e advertências por atleta, equipe histórica, minuto opcional, nome preservado e observações; seleção de cadastro ou nome livre. Totais de cartões opcionais, sem confundir desconhecido com zero; contagem explícita a partir de eventos completos.
+- Histórico manual na tela Partidas e histórico e placar/estado concluído na agenda. Sem efeitos físicos, suspensões automáticas ou integração com o motor.
+- Tabela `results`, migração aditiva, JSON esquema 5 e leitura dos esquemas 1–4, SQLite legado, exportação parcial, rollback e validação de referências.
+- 104 testes aprovados (97 anteriores + 7 novos), com logs e relatório `docs/VALIDACAO_DEV_04.md`. Entrega para playtest, aguardando aprovação.
+
 ## v0.10.0-dev.03 — feat/manual-fixtures
 
 - Cadastro manual de confrontos por edição, inclusive intergrupos e pares repetidos; rodada, semana, data, observações e situação opcionais/configuráveis conforme modelo.

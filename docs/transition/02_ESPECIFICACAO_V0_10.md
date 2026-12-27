@@ -13,6 +13,8 @@
 - Adicionar partidas diretamente ao histórico sem precisar jogar novamente partidas e competições já ocorridas.
 - Entregar incrementalmente, um commit por vez, com testes e aprovação antes de avançar.
 
+**Complemento solicitado expressamente na dev.04.1:** permitir escalações históricas de titulares e reservas de ambos os clubes, com identificação histórica dos atletas. Informação opcional, inclusive parcial; não inferir nomes ou participação pelo elenco atual.
+
 ## 2. Modelo de domínio proposto
 
 Os nomes de tabelas e endpoints abaixo são **sugestões de arquitetura**, não contratos já existentes. Escolher os nomes definitivos no commit correspondente, documentá-los e manter compatibilidade com a API atual. Não implementar antecipadamente todo o esquema.

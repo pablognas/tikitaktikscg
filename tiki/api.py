@@ -9,7 +9,7 @@ import re
 from fastapi.responses import JSONResponse, Response, FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import Field, StrictInt, StrictBool, ValidationError, model_validator
-from . import editor, match_engine as game, report, data_export, data_import, competitions as comp
+from . import editor, match_engine as game, report, data_export, data_import, competitions as comp, history
 from .store import init, transaction, one, all_data, require, RuleError, dump, load
 
 class CreateMatch(editor.Model):
@@ -36,7 +36,7 @@ class Cancel(Version):
 
 def create_app(db_path=None):
     path=Path(db_path or os.getenv('TIKI_DB','data/tiki.sqlite3')); init(path)
-    app=FastAPI(title='Tiki-Taktiks Card Game — API Global',version='0.10.0-dev.03',description='Protótipo local; edição administrativa e motor de partidas independentes.')
+    app=FastAPI(title='Tiki-Taktiks Card Game — API Global',version='0.10.0-dev.04.1',description='Protótipo local; edição administrativa e motor de partidas independentes.')
     @app.exception_handler(RuleError)
     async def rule_error(request,exc): return JSONResponse(status_code=exc.status,content={'detail':str(exc)})
     @app.exception_handler(ValidationError)
@@ -47,9 +47,9 @@ def create_app(db_path=None):
     @app.get('/ui', include_in_schema=False)
     def interface(): return FileResponse(web_dir / 'index.html')
     @app.get('/api-info')
-    def root(): return {'name':'Tiki-Taktiks Card Game','version':'0.10.0-dev.03','docs':'/docs','status':'playtest','modules':['editor','match_engine','competitions']}
+    def root(): return {'name':'Tiki-Taktiks Card Game','version':'0.10.0-dev.04.1','docs':'/docs','status':'playtest','modules':['editor','match_engine','competitions','history']}
     @app.get('/data/export',tags=['Dados'],response_class=Response)
-    def export_data(format:Literal['json','sqlite']='json',scope:Literal['all','teams','players','referees','transfers','matches','competitions','editions','participations','competition_groups','group_moves','fixtures']='all'):
+    def export_data(format:Literal['json','sqlite']='json',scope:Literal['all','teams','players','referees','transfers','matches','competitions','editions','participations','competition_groups','group_moves','fixtures','results']='all'):
         """Exportação administrativa. Pode conter decks e escolhas secretas de partidas ativas."""
         require(format!='sqlite' or scope=='all','Backup SQLite deve incluir o banco completo.')
         return data_export.download(path,format,scope)
@@ -136,6 +136,21 @@ def create_app(db_path=None):
     @app.delete('/fixtures/{fid}',tags=['Competições'])
     def delete_fixture(fid:str):
         with transaction(path,True) as db: return comp.delete_fixture(db,fid)
+    @app.get('/results',tags=['Histórico esportivo'])
+    def list_results(edition_id:str|None=None,team_id:str|None=None,fixture_id:str|None=None):
+        with transaction(path) as db: return history.results(db,edition_id,team_id,fixture_id)
+    @app.post('/results',status_code=201,tags=['Histórico esportivo'])
+    def create_result(body:history.Result):
+        with transaction(path,True) as db: return history.save(db,body)
+    @app.get('/results/{rid}',tags=['Histórico esportivo'])
+    def get_result(rid:str):
+        with transaction(path) as db: return one(db,'results',rid)
+    @app.patch('/results/{rid}',tags=['Histórico esportivo'])
+    def patch_result(rid:str,body:dict=Body(...),confirm:bool=False):
+        with transaction(path,True) as db: return history.patch(db,rid,body,confirm)
+    @app.delete('/results/{rid}',tags=['Histórico esportivo'])
+    def delete_result(rid:str,confirm:bool=False):
+        with transaction(path,True) as db: return history.delete(db,rid,confirm)
     @app.get('/referees',tags=['Árbitros'])
     def referees():
         with transaction(path) as db: return all_data(db,'referees')

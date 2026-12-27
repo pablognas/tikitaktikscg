@@ -65,9 +65,9 @@ class FixtureTests(unittest.TestCase):
                 r=d.post('/data/import?preview=false',content=self.c.get('/data/export?scope='+scope).content); self.assertEqual(r.status_code,200,r.text)
             self.assertEqual(d.get('/data/export').json()['data'],expected)
     def test_dev02_backup_and_migration(self):
-        before=self.data(); legacy=self.call('GET','/data/export'); legacy['schema_version']=3; legacy['api_version']='0.10.0-dev.02'; legacy['data'].pop('fixtures')
+        before=self.data(); legacy=self.call('GET','/data/export'); legacy['schema_version']=3; legacy['api_version']='0.10.0-dev.02'; legacy['data'].pop('fixtures'); legacy['data'].pop('results')
         p=Path(self.tmp.name)/'legacy.db'; p.write_bytes(self.c.get('/data/export?format=sqlite').content)
-        with closing(sqlite3.connect(p)) as db: db.execute('DROP TABLE fixtures'); db.commit()
+        with closing(sqlite3.connect(p)) as db: db.execute('DROP TABLE results'); db.execute('DROP TABLE fixtures'); db.commit()
         raw=p.read_bytes()
         for _ in range(2):
             with TestClient(create_app(p)) as d: self.assertEqual(d.get('/data/export').json()['data'],before)

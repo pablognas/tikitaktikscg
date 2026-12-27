@@ -1,6 +1,6 @@
 # Roadmap incremental — v0.10.0
 
-**Base:** `0.9.0-dev.12` (ZIP original). **Estado atual:** 3/10 implementados; Commits 01 e 02 aprovados, Commit 03 aguardando aprovação. O usuário aceitou a ordem em 27/12/2026. Não executar vários commits na mesma entrega. Cada pacote é cumulativo e completo, e o próximo só começa depois da aprovação do anterior.
+**Base:** `0.9.0-dev.12` (ZIP original). **Estado atual:** 4/10 implementados; Commits 01 a 03 aprovados, Commit 04 revisado na dev.04.1, aguardando aprovação. O usuário aceitou a ordem em 27/12/2026. Não executar vários commits na mesma entrega. Cada pacote é cumulativo e completo, e o próximo só começa depois da aprovação do anterior.
 
 ## Ordem e limites de escopo
 
@@ -22,11 +22,13 @@ Entrega `dev.03`. Criar, editar, consultar, filtrar, agendar e excluir confronto
 
 Aceitação: confronto A×B no mesmo grupo, A×C entre grupos, dois A×B distintos, rejeição de clube não participante e de autocontenção, edição de rodada/mando quando permitido, mudança de grupo sem modificar agenda, importação/exportação e persistência. Lista de confrontos fica vazia após cadastrar participantes/grupos.
 
-### [ ] 04 — Histórico esportivo e resultados manuais (`feat/historical-results`)
+### [x] 04 — Histórico esportivo e resultados manuais (`feat/historical-results`)
 
-Entrega `dev.04`. Criar fonte de resultados históricos independente do motor (`history.py`, sugestão); registrar resultado em confronto existente ou diretamente no histórico, inclusive amistosos sem competição; campos disciplinares opcionais, data/ordem esportiva. Permitir correção/exclusão com confirmação, proteger resultado único por confronto. Integrar a listagem com histórico existente sem duplicar nem simular partidas. Não alterar condições físicas, não gerar escalação fictícia.
+Entrega `dev.04`. Criar fonte de resultados históricos independente do motor (`history.py`, sugestão); registrar resultado em confronto existente ou diretamente no histórico, inclusive amistosos sem competição; campos disciplinares opcionais, data/ordem esportiva. Inclusão expressa: eventos de gol e sanção individual com identificação de atleta, nome histórico e minuto opcional. Permitir correção/exclusão com confirmação, proteger resultado único por confronto. Integrar a listagem com histórico existente sem duplicar nem simular partidas. Não alterar condições físicas, não gerar escalação fictícia.
 
 Aceitação: registro de placar histórico sem atletas/árbitro, placar e cartões válidos, cartões desconhecidos distintos de zero, histórico em ordem esportiva, correção/exclusão, um resultado ativo por confronto, manutenção das condições físicas, exportação/importação. Preparar dados para o Commit 06, sem construir tabela antecipadamente.
+
+**Complemento expresso do usuário (dev.04.1):** registrar escalações históricas opcionais de mandante e visitante, separando titulares e reservas. Preservar nomes históricos e IDs opcionais; permitir listas parciais ou desconhecidas, sem impor regras do motor. Consultar e corrigir; manter backups e testes. Commit 05 somente após aprovação da revisão.
 
 ### [ ] 05 — Integração com o motor de partidas (`feat/competition-match-integration`)
 
@@ -70,7 +72,8 @@ Aceitação: atualizar banco v0.9 realista de teste, importar JSON/SQLite legado
 |---|---|
 | 01 | Implementado em dev.01; aprovado ao solicitar o próximo commit |
 | 02 | Implementado em dev.02; aprovado ao solicitar o próximo commit |
-| 03 | Implementado em dev.03; aguardando aprovação |
-| 04 a 10 | Não iniciados |
+| 03 | Implementado em dev.03; aprovado ao solicitar o próximo commit |
+| 04 | Implementado em dev.04; aguardando aprovação |
+| 05 a 10 | Não iniciados |
 
-Próximo: **Commit 04 — Histórico esportivo e resultados manuais**, somente após aprovação do Commit 03. A cada entrega, registrar versão-base real, mudanças, testes efetivamente executados, migrações e decisões técnicas. Guardar ZIP de cada dev.NN; não editar o ZIP anterior. O usuário aprova, reprova ou pede correção (ex.: `dev.01.1`) antes de avançar.
+Próximo: **Commit 05 — Integração com o motor de partidas**, somente após aprovação do Commit 04. A cada entrega, registrar versão-base real, mudanças, testes efetivamente executados, migrações e decisões técnicas. Guardar ZIP de cada dev.NN; não editar o ZIP anterior. O usuário aprova, reprova ou pede correção (ex.: `dev.01.1`) antes de avançar.

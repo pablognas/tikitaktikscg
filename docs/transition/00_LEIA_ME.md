@@ -1,4 +1,4 @@
-> **Arquivo histórico de transição:** texto original da entrada v0.10. Para o estado após a implementação, consulte `03_ROADMAP_V0_10.md` e `../VALIDACAO_DEV_03.md`. A base atual para o próximo commit, após aprovação, é o ZIP da dev.03. O ZIP da dev.12 é mantido separadamente.
+> **Arquivo histórico de transição:** texto original da entrada v0.10. Para o estado após a implementação, consulte `03_ROADMAP_V0_10.md` e `../VALIDACAO_DEV_04_1.md`. A base atual para o próximo commit, após aprovação, é o ZIP da dev.04.1. O ZIP da dev.12 é mantido separadamente.
 
 # Tiki-Taktiks Card Game — transferência de contexto v0.10
 
