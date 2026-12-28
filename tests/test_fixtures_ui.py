@@ -25,7 +25,7 @@ class FixtureUiTests(unittest.TestCase):
                 r=api.request(method,path,content=body,headers={'content-type':'application/json'}); return {'status':r.status_code,'body':r.text}
             page.expose_function('testApi',bridge)
             page.evaluate("()=>{window.fetch=async(path,options={})=>{let body=options.body||null;if(body instanceof Blob)body=await body.text();const r=await window.testApi(options.method||'GET',path,body);return new Response(r.body,{status:r.status,headers:{'Content-Type':'application/json'}})};}")
-            page.evaluate('cid=>location.hash="competitions/"+cid',cid)
+            page.evaluate('ids=>location.hash="competitions/"+ids.join("/")',[cid,eid])
             page.set_content(re.sub(r'<link[^>]+>|<script[^>]+></script>','',(ROOT/'web/index.html').read_text())); page.add_style_tag(content=(ROOT/'web/style.css').read_text()); page.add_script_tag(content=(ROOT/'web/app.js').read_text())
             button=lambda name:page.get_by_role('button',name=name,exact=True)
             def save():

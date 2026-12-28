@@ -46,13 +46,13 @@ Aceitação: exemplo A/B/C/D da especificação; mudança de grupo sem perder po
 
 **Entrega dev.06:** classificação derivada em consulta, critérios configuráveis, minitabela balanceada sem reaplicação, cartões parciais sinalizados e cronologia incompleta marcada. Relatório `../VALIDACAO_DEV_06.md`.
 
-### [ ] 07 — Títulos e encerramento (`feat/club-honours`)
+### [x] 07 — Títulos e encerramento (`feat/club-honours`)
 
 Entrega `dev.07`. Encerrar edição por decisão do usuário e confirmar campeão (sugestão pela tabela); cadastrar/editar títulos históricos com competição e temporada, inclusive sem edição correspondente. Evitar duplicidade, não atribuir título a líder de edição em andamento. Definir política explícita para edição encerrada e correções.
 
 Aceitação: campeão confirmado uma vez, registro de título histórico sem reencenar copa, não duplicar registros, correções explícitas, persistência e backups.
 
-### [ ] 08 — Home dos clubes e jogadores (`feat/club-home`)
+### [x] 08 — Home dos clubes e jogadores (`feat/club-home`)
 
 Entrega `dev.08`. Página acessível pela listagem de equipes com nome, dados disponíveis, elenco ordenado e atributos, títulos, competições, estatísticas e últimos jogos, atalhos reais para edição/escalação/agenda/histórico. Preparar área de retrospectos; links para páginas de confronto só quando funcionais no Commit 09.
 
@@ -60,13 +60,15 @@ Aceitação: abrir clubes com e sem histórico/títulos/elenco; mudanças do cad
 
 **Ampliação expressa em 28/12/2026:** cores, estádio, caixa manual, estatísticas gerais/individuais/coletivas filtráveis por competição; home de jogadores com estatísticas da carreira filtráveis por clube e competição simultaneamente. Registrar entradas e gols sofridos atribuídos quando disponíveis. Entrega dev.08, relatório `../VALIDACAO_DEV_08.md`. Não antecipar retrospectos entre dois clubes.
 
-### [ ] 09 — Retrospectos entre clubes (`feat/head-to-head`)
+### [x] 09 — Retrospectos entre clubes (`feat/head-to-head`)
 
 Entrega `dev.09`. Página compartilhada por par de clubes, links nas homes, totais de jogos/vitórias/empates/gols, histórico cronológico e últimos cinco; filtros por competição, temporada e mando; maiores vitórias/aproveitamento/invencibilidade se implementáveis sem ampliar risco. Usar única fonte de resultados. Separar pênaltis de desempate.
 
 Aceitação: página A×B e B×A mostram mesmos jogos com perspectiva coerente; filtros recalculam; resultados manuais e jogados aparecem uma só vez; correção/exclusão atualiza retrospecto; clube sem confronto não tem estatística inventada.
 
-### [ ] 10 — Consolidação e migração histórica (`refactor/competition-release`)
+**Entrega dev.09:** par canônico, filtros por competição/temporada/mando, histórico oficial, maiores vitórias por margem, aproveitamento de referência 3–1–0, invencibilidade quando cronologia confiável. Sem persistência nova; esquema 10. Relatório `../VALIDACAO_DEV_09.md`.
+
+### [x] 10 — Consolidação e migração histórica (`refactor/competition-release`)
 
 Entrega `dev.10`, posteriormente `v0.10.0` após aprovação. Revisar integrações, dados de várias temporadas, migrações/backups, testes e documentação. Não inventar resultados para preencher a história real da campanha. Se houver migração de registros de Englaland, usar somente fontes verificadas e autorização específica; testes de migração podem usar fixture sintética claramente identificada.
 
@@ -83,7 +85,8 @@ Aceitação: atualizar banco v0.9 realista de teste, importar JSON/SQLite legado
 | 05 | Implementado em dev.05; aprovado |
 | 06 | Implementado em dev.06; aprovado |
 | 07 | Implementado em dev.07; aprovado ao solicitar o próximo commit |
-| 08 | Implementado em dev.08 (escopo ampliado); aguardando aprovação |
-| 09 a 10 | Não iniciados |
+| 08 | Implementado em dev.08 (escopo ampliado); aprovado ao solicitar o próximo commit |
+| 09 | Implementado em dev.09; aprovado ao solicitar o próximo commit |
+| 10 | Implementado em dev.10; aguardando aprovação final |
 
-Próximo: **Commit 09 — Retrospectos entre clubes**, somente após aprovação da dev.08. A cada entrega, registrar versão-base real, mudanças, testes efetivamente executados, migrações e decisões técnicas. Guardar ZIP de cada dev.NN; não editar o ZIP anterior. O usuário aprova, reprova ou pede correção (ex.: `dev.01.1`) antes de avançar.
+Próximo: **release v0.10.0**, somente após aprovação da dev.10. Escopo de 10 ampliado pelo usuário para lista de edições e página exclusiva; nenhum dado real migrado. A cada entrega, registrar versão-base real, mudanças, testes efetivamente executados, migrações e decisões técnicas. Guardar ZIP de cada dev.NN; não editar o ZIP anterior. O usuário aprova, reprova ou pede correção (ex.: `dev.01.1`) antes de avançar.

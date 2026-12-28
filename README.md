@@ -1,6 +1,41 @@
-# Tiki-Taktiks Card Game — Interface / API v0.10.0-dev.08
+# Tiki-Taktiks Card Game — Interface / API v0.10.0-dev.10
 
 **Protótipo de PLAYTEST.** Motor de edição e motor de partidas independentes, coordenados pela API global. Não altera os documentos do projeto nem importa automaticamente regras da gestão de 1872 ou do Futebol XL posicional.
+
+## v0.10.0-dev.10 — Commit 10: consolidação e navegação por edição
+
+**PLAYTEST / candidato à release.** Base exata dev.09 aprovada. Último commit do roadmap; versão estável `0.10.0` só após aprovação explícita. Nenhuma regra esportiva nova, nem importação de dados reais da campanha.
+
+- **Competições → Abrir edições:** lista compacta (ordem natural decrescente do texto da temporada), com situação, total de inscritos e campeão homologado. Criar edição mantém o usuário na lista; selecione a temporada ou **Abrir edição** para entrar.
+- **Página própria:** `#competitions/<competition_id>/<edition_id>`, com classificação, pontos, desempates, homologação, grupos e confrontos apenas daquela edição. **Voltar às edições** retorna à lista. `#competitions/<competition_id>` continua válido como lista; identificador inexistente ou de outra competição não abre dados de uma edição indevida. Excluir edição vazia retorna à lista; edições protegidas mantêm as restrições existentes.
+- Links de inscrições, títulos vinculados e agenda da home dos clubes levam à edição exata; o detalhe de resultado vinculado oferece retorno à edição. Títulos sem edição vinculada continuam levando à competição, quando cadastrada. A lista não consulta classificações de todas as temporadas; somente a página escolhida consulta seu endpoint. A carga global administrativa inicial permanece (não é paginação de banco).
+- API, motor, histórico, perfis, classificação, títulos, retrospectos e persistência mantêm o funcionamento anterior. O formato JSON continua esquema **10**; leitura 1–10, SQLite legado e atual. A API e a exportação identificam a versão `0.10.0-dev.10`.
+- Guia de migração, rollback e limitações: `docs/MIGRACAO_E_RELEASE_V010.md`. Testes e logs: `docs/VALIDACAO_DEV_10.md`, `docs/test-logs/dev10/`.
+
+As seções de versões abaixo são históricas; suas descrições de interface e status podem ter sido substituídas.
+
+## v0.10.0-dev.09 — Commit 09: retrospectos entre clubes
+
+**PLAYTEST / implementação administrativa.** Base exata: dev.08 aprovada. Nenhuma regra esportiva alterada; não há geração de confrontos, dados reais inseridos ou automação econômica. Commit 10 não iniciado. As seções anteriores de versão abaixo são históricas.
+
+### Uso
+
+- **Equipes → Home do clube → Retrospectos entre clubes**: abra o link de um adversário já enfrentado (contagem respeita o filtro da home) ou selecione qualquer outro clube, mesmo sem jogos. O par possui uma única URL canônica `#h2h/<id menor>/<id maior>`. A ordem dos clubes na página é estável por ID, não pelo clube de origem. Ambos os links das homes levam à mesma página. Abra os detalhes de qualquer resultado ou volte às homes pelos nomes dos clubes.
+- Filtros independentes por **Competição**, **Temporada** e **Mando**; as três condições são combinadas por interseção. O mando identifica a equipe efetivamente registrada como mandante (não infere campo neutro). Os filtros da comparação são próprios, inicialmente gerais, lembrados por par durante a sessão da interface. Limpar filtros retorna ao agregado geral. Opções abrangem todo o histórico do par, inclusive combinações vazias.
+- Comparação: J, V/E/D, GP/GC/SG, vitórias nos pênaltis separadas, CA/CV e cobertura, percentual de vitórias, aproveitamento de referência, maior vitória por margem (todos os empates), últimos cinco jogos e invencibilidade atual/máxima quando a ordem é conhecida. O histórico exibe mandante, visitante, placar oficial, disputa de pênaltis e link de detalhes. Partidas sem resultado não contam. Nenhuma estatística é persistida; correção/exclusão é refletida na próxima consulta.
+
+### Critérios e limitações
+
+- Fonte exclusiva: `results`, com cronologia e identificação de competição reaproveitadas de `profiles.Context`. J/V/E/D/GP/GC seguem placar oficial (inclui WO e prorrogação); pênaltis de desempate não acrescentam gols nem convertem empate em vitória de campo. CA/CV usam total conhecido ou mínimo de eventos identificados, com cobertura de jogos conhecidos, como na classificação. Não se infere cartão desconhecido.
+- Competição cadastrada (`id:<ID>`) agrega suas edições; nome histórico (`name:<nome normalizado>`) permanece separado mesmo com nome coincidente; `none` = sem competição identificada. Temporada (`season:<texto>`) usa temporada do resultado, da edição quando disponível ou ano da data civil se não houver temporada. `none` = temporada desconhecida. Filtro de mando por ID exato do mandante. Não inferir neutralidade. Jogos avulsos incluídos no geral.
+- Percentual de vitórias = 100 × V/J; aproveitamento de referência = 100 × (3V+E)/(3J), independente dos pontos específicos das competições; não é pontuação oficial. Sem jogos, ambos são desconhecidos. Maior vitória por margem, inclusive WO oficial identificado.
+- Últimos cinco seguem a convenção da dev.06, do mais antigo ao mais recente, excluindo registros sem ordem; cronologia mista ou ambígua é sinalizada. Invencibilidade conta V/E consecutivos sem D pelo placar oficial, apenas no recorte filtrado, não toda a carreira; retorna `null` sem jogos, sem temporada identificável ou com ordem incompleta/ambígua. Não se deduz série por instante de inserção. As partidas sem ordem ainda contam nos totais.
+
+### API e dados
+
+`GET /head-to-head/{first}/{second}?competition=...&season=...&home_team_id=...` retorna `pair` (IDs ordenados), `teams` (duas perspectivas com totais, cobertura e recordes), `competition_options`, `season_options`, `filters`, `results` (ordem esportiva, mandos, placares e IDs). Inverter os IDs retorna o mesmo JSON. Clubes iguais ou filtros inválidos retornam 422; clube inexistente retorna 404. Nenhuma ação de escrita ou estado secreto do motor é exposto.
+
+O esquema SQLite e o formato JSON **10** não mudaram; apenas a versão da API/exportação passa a dev.09. Encerre dev.08, faça backup do banco (por padrão `data/tiki.sqlite3`, ou `TIKI_DB`), extraia dev.09 separadamente, copie o banco e execute `python main.py`. Para rollback seguro, restaure o backup pré-atualização na dev.08. Sem importação histórica da campanha neste commit. Validação em `docs/VALIDACAO_DEV_09.md`.
 
 ## v0.10.0-dev.08 — Commit 08: home dos clubes e dos jogadores
 

@@ -26,12 +26,12 @@ class CompetitionUiTests(unittest.TestCase):
             def save():
                 button('Salvar').click(); page.wait_for_selector('#modal',state='hidden'); page.wait_for_function("!document.body.hasAttribute('aria-busy')")
             button('+ Nova competição').click(); page.get_by_label('Nome',exact=True).fill('Liga Teste'); save()
-            button('Abrir edições').click(); button('+ Nova edição').click(); page.get_by_label('Temporada / edição').fill('1871'); save()
+            button('Abrir edições').click(); button('+ Nova edição').click(); page.get_by_label('Temporada / edição').fill('1871'); save(); page.get_by_role('link',name='1871',exact=True).click()
             button('Selecionar participantes').click(); page.get_by_label('Equipe A · Teste').check(); page.get_by_label('Equipe B · Teste').check(); save()
             page.get_by_text('Participantes (2)',exact=True).wait_for(); button('Editar edição').click(); page.get_by_label('Pontos por vitória').fill('2'); save()
             page.get_by_text('Vitória: 2 · Empate: 1 · Derrota: 0').wait_for(); page.get_by_text('Participantes (2)',exact=True).wait_for()
-            button('+ Nova edição').click(); page.get_by_label('Temporada / edição').fill('1872'); save(); page.get_by_text('Participantes (0)',exact=True).wait_for()
-            button('Atualizar').click(); page.get_by_text('Participantes (2)',exact=True).wait_for(); self.assertEqual(api.get('/matches').json(),[])
+            page.get_by_role('link',name='Voltar às edições').click(); button('+ Nova edição').click(); page.get_by_label('Temporada / edição').fill('1872'); save(); page.get_by_role('link',name='1872',exact=True).click(); page.get_by_text('Participantes (0)',exact=True).wait_for()
+            button('Atualizar').click(); page.get_by_text('Participantes (0)',exact=True).wait_for(); page.get_by_role('link',name='Voltar às edições').click(); page.get_by_role('link',name='1871',exact=True).click(); page.get_by_text('Participantes (2)',exact=True).wait_for(); self.assertEqual(api.get('/matches').json(),[])
             page.get_by_role('link',name='Importar / exportar').click(); page.locator('a[href="/data/export?format=json&scope=participations"]').wait_for(); self.assertEqual(page.locator('tr').filter(has_text='Participantes').inner_text().split()[1],'2')
             raw=api.get('/data/export').content
             page.locator('#import-file').set_input_files({'name':'test.json','mimeType':'application/json','buffer':raw}); button('Validar arquivo e revisar').click(); page.locator('#import-result').get_by_text('Participantes',exact=True).wait_for(); button('Importar registros').click(); page.locator('#import-result').get_by_text('Importação concluída.',exact=False).wait_for()

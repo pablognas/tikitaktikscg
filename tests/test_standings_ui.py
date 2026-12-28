@@ -26,7 +26,7 @@ class StandingsUiTests(unittest.TestCase):
             def bridge(method,path,body):
                 r=api.request(method,path,content=body,headers={'content-type':'application/json'}); return {'status':r.status_code,'body':r.text}
             page.expose_function('testApi',bridge); page.evaluate("()=>{window.fetch=async(path,options={})=>{const r=await window.testApi(options.method||'GET',path,options.body||null);return new Response(r.body,{status:r.status,headers:{'Content-Type':'application/json'}})}}")
-            page.evaluate('(cid)=>location.hash="competitions/"+cid',cid)
+            page.evaluate('ids=>location.hash="competitions/"+ids.join("/")',[cid,eid])
             page.set_content(re.sub(r'<link[^>]+>|<script[^>]+></script>','',(ROOT/'web/index.html').read_text())); page.add_style_tag(content=(ROOT/'web/style.css').read_text()); page.add_script_tag(content=(ROOT/'web/app.js').read_text())
             section=page.get_by_role('region',name='Classificação automática'); section.get_by_text('Classificação geral',exact=True).wait_for()
             general=section.locator('table').first

@@ -1,5 +1,19 @@
 # Changelog — desenvolvimento v0.10
 
+## v0.10.0-dev.10 — refactor/competition-release
+
+- Lista compacta de edições com temporada, status, inscritos e campeão; seleção abre rota exclusiva, com retorno à lista. Ordem natural decrescente das temporadas. Atalhos de clubes e resultados vinculados levam à edição específica.
+- Sem novas tabelas ou campos, esquema 10 preservado. API e exportação atualizadas apenas quanto à versão. Nenhum dado real de Englaland inserido.
+- Consolidação: migração de bancos sintéticos produzidos pelos ZIPs originais dev.12 (v0.9) e dev.09 (v0.10), abertura direta, JSON/SQLite, retomada, cenário integrado de múltiplas temporadas, round-trip. Guia de migração/rollback e limitações.
+- Testes de navegador anteriores adaptados somente à nova rota; teste adicional para isolamento, chamadas de classificação, retorno, edição, exclusão, proteção, rota inválida e atalhos. Relatório `docs/VALIDACAO_DEV_10.md`. Aguardando aprovação antes de publicar `0.10.0`.
+
+## v0.10.0-dev.09 — feat/head-to-head
+
+- Página canônica por par de clubes, acessível pelas duas homes; seletor inclui adversários sem histórico.
+- Filtros simultâneos de competição, temporada e mando; tabela comparativa, vitórias/empates/derrotas, gols, cartões com cobertura, vitórias na disputa separadas, aproveitamento de referência 3–1–0, maiores vitórias, últimos cinco e invencibilidade quando cronologia confiável.
+- `head_to_head.py` e rota read-only `GET /head-to-head/{first}/{second}`; usa histórico oficial e funções existentes, sem agregados persistidos nem nova tabela. Sem alteração do esquema JSON 10.
+- Testes de API e navegador, regressão e verificação de compatibilidade documentados em `docs/VALIDACAO_DEV_09.md`; aguardando playtest. Commit 10 não iniciado.
+
 ## v0.10.0-dev.08 — feat/club-home
 
 - Home de clubes por link na listagem; perfil editável com cores, estádio e caixa manual em centésimos de XL. Elenco atual, títulos, inscrições, agenda, histórico e indicadores coletivos/individuais por competição.

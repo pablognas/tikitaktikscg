@@ -9,7 +9,7 @@ import re
 from fastapi.responses import JSONResponse, Response, FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import Field, StrictInt, StrictBool, ValidationError, model_validator
-from . import editor, match_engine as game, report, data_export, data_import, competitions as comp, history, statistics, honours, profiles
+from . import editor, match_engine as game, report, data_export, data_import, competitions as comp, history, statistics, honours, profiles, head_to_head
 from .store import init, transaction, one, all_data, require, RuleError, dump, load, edition_open
 
 class CreateMatch(editor.Model):
@@ -38,7 +38,7 @@ class Cancel(Version):
 def create_app(db_path=None):
     path=Path(db_path or os.getenv('TIKI_DB','data/tiki.sqlite3')); init(path)
     with transaction(path,True) as db: history.backfill(db); history.check_links(db)
-    app=FastAPI(title='Tiki-Taktiks Card Game — API Global',version='0.10.0-dev.08',description='Protótipo local; edição administrativa e motor de partidas independentes.')
+    app=FastAPI(title='Tiki-Taktiks Card Game — API Global',version='0.10.0-dev.10',description='Protótipo local; edição administrativa e motor de partidas independentes.')
     @app.exception_handler(RuleError)
     async def rule_error(request,exc): return JSONResponse(status_code=exc.status,content={'detail':str(exc)})
     @app.exception_handler(ValidationError)
@@ -49,7 +49,7 @@ def create_app(db_path=None):
     @app.get('/ui', include_in_schema=False)
     def interface(): return FileResponse(web_dir / 'index.html')
     @app.get('/api-info')
-    def root(): return {'name':'Tiki-Taktiks Card Game','version':'0.10.0-dev.08','docs':'/docs','status':'playtest','modules':['editor','match_engine','competitions','history','statistics','honours','profiles']}
+    def root(): return {'name':'Tiki-Taktiks Card Game','version':'0.10.0-dev.10','docs':'/docs','status':'playtest','modules':['editor','match_engine','competitions','history','statistics','honours','profiles','head_to_head']}
     @app.get('/data/export',tags=['Dados'],response_class=Response)
     def export_data(format:Literal['json','sqlite']='json',scope:Literal['all','teams','players','referees','transfers','matches','competitions','editions','participations','competition_groups','group_moves','fixtures','results','honours']='all'):
         """Exportação administrativa. Pode conter decks e escolhas secretas de partidas ativas."""
@@ -197,6 +197,9 @@ def create_app(db_path=None):
     @app.get('/teams/{tid}/home',tags=['Perfis'])
     def club_home(tid:str,competition:str|None=None):
         with transaction(path) as db: return profiles.club_home(db,tid,competition)
+    @app.get('/head-to-head/{first}/{second}',tags=['Retrospectos'])
+    def get_head_to_head(first:str,second:str,competition:str|None=None,season:str|None=None,home_team_id:str|None=None):
+        with transaction(path) as db: return head_to_head.comparison(db,first,second,competition,season,home_team_id)
     @app.get('/players/{pid}/home',tags=['Perfis'])
     def player_home(pid:str,team_id:str|None=None,competition:str|None=None):
         with transaction(path) as db: return profiles.player_home(db,pid,team_id,competition)
