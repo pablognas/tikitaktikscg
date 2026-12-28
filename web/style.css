@@ -144,3 +144,8 @@ body.sidebar-collapsed{grid-template-columns:minmax(0,1fr)}
 .standings-form .form-V { background: #205c3d; color: #e4f8e8; }
 .standings-form .form-E { background: #454b53; color: #fff; }
 .standings-form .form-D { background: #782f37; color: #fff; }
+
+/* Commit 08: profiles, no changes to the playing board. */
+.profile-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:10px;margin:12px 0}
+.profile-stat{border:1px solid var(--line);border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:4px;overflow-wrap:anywhere}.profile-stat strong{font-size:1.35rem;font-variant-numeric:tabular-nums}.profile-colors{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.club-swatch{width:29px;height:29px;border-radius:6px;border:1px solid #aab5ae}.profile-link{text-decoration:underline;text-underline-offset:3px}.profile-filter label{margin:0}.perf-entry{align-items:end;margin:10px 0}.profile-hero .bar{flex-wrap:wrap}.profile-hero h2{overflow-wrap:anywhere}
+.club-identity{display:flex;gap:12px;align-items:center;min-width:0}.club-initials{display:grid;place-items:center;width:62px;height:62px;flex:none;border:1px solid var(--line);border-radius:10px;font-size:1.2rem;font-weight:700;letter-spacing:.04em}

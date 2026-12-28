@@ -1,0 +1,10 @@
+test_backups_preview_merge_replace_and_scope (test_honours.HonoursTests.test_backups_preview_merge_replace_and_scope) ... ok
+test_historical_correction_and_deduplication (test_honours.HonoursTests.test_historical_correction_and_deduplication) ... ok
+test_no_automatic_title_and_reopen_reconfirm (test_honours.HonoursTests.test_no_automatic_title_and_reopen_reconfirm) ... ok
+test_pending_tie_and_override (test_honours.HonoursTests.test_pending_tie_and_override) ... ok
+test_reuse_and_conflicting_title (test_honours.HonoursTests.test_reuse_and_conflicting_title) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 0.956s
+
+OK

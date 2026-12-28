@@ -2,9 +2,9 @@
 from datetime import date
 from uuid import uuid4, uuid5, NAMESPACE_URL
 from typing import Literal
-from pydantic import Field, StrictInt, StrictBool, field_validator, model_validator
+from pydantic import Field, StrictInt, StrictBool, ValidationError, field_validator, model_validator
 from .editor import Model
-from .store import one, all_data, require, dump, load
+from .store import one, all_data, require, dump, load, RuleError
 from . import report
 
 
@@ -44,6 +44,23 @@ class HistoricalLineups(Model):
     away: HistoricalLineup = Field(default_factory=HistoricalLineup)
 
 
+class KeeperRecord(LineupPlayer):
+    goals_conceded: StrictInt = Field(ge=0)
+
+class SidePerformance(Model):
+    # Explicit extra appearances (normally used reserves); null = unknown.
+    used: list[LineupPlayer] | None = None
+    keepers: list[KeeperRecord] | None = None
+
+class Performance(Model):
+    home: SidePerformance = Field(default_factory=SidePerformance)
+    away: SidePerformance = Field(default_factory=SidePerformance)
+
+def performance_players(performance):
+    for side in ('home','away'):
+        for role in ('used','keepers'):
+            yield from (performance or {}).get(side,{}).get(role) or []
+
 def lineup_players(lineups):
     for side in ('home','away'):
         for role in ('starters','reserves'):
@@ -71,6 +88,7 @@ class Result(Model):
     red_cards: Cards = Field(default_factory=Cards)
     events: list[Event] = Field(default_factory=list)
     lineups: HistoricalLineups = Field(default_factory=HistoricalLineups)
+    performance: Performance | None = None
     stadium: str | None = None
     referee: str | None = None
     notes: str | None = None
@@ -99,6 +117,20 @@ class Result(Model):
             for kind,totals in [('yellow_card',self.yellow_cards),('red_card',self.red_cards)]:
                 total=getattr(totals,side)
                 require(total is None or sum(e.type==kind and e.side==side for e in self.events)<=total,'Cartões identificados excedem o total informado.')
+        if self.performance is not None:
+            # Explicit new performance references cannot attribute one ID to two sides.
+            for side,other in (('home','away'),('away','home')):
+                perf=getattr(self.performance,side)
+                opposing=getattr(self.lineups,other)
+                opposite_perf=getattr(self.performance,other)
+                other_ids={p.player_id for p in [*(opposing.starters or []),*(opposing.reserves or []),*(opposite_perf.used or []),*(opposite_perf.keepers or []),*(e for e in self.events if e.side==other)] if p.player_id}
+                require(not any(p.player_id in other_ids for p in [*(perf.used or []),*(perf.keepers or [])] if p.player_id),'Participação individual não pode pertencer às duas equipes.')
+                for role in ('used','keepers'):
+                    entries=getattr(perf,role) or []
+                    keys=[('id',p.player_id) if p.player_id else ('name',p.player_name.casefold()) for p in entries]
+                    require(len(keys)==len(set(keys)),'Jogador repetido no registro de participação/goleiros.')
+                if field is not None:
+                    require(sum(p.goals_conceded for p in perf.keepers or [])<=getattr(field,other),'Gols sofridos atribuídos excedem o placar em campo.')
         ids=set()
         for side in ('home','away'):
             names=set()
@@ -148,6 +180,9 @@ def results(db, edition_id=None, team_id=None, fixture_id=None):
 
 
 def save(db,body,rid=None,*,snapshot=False,new_id=None):
+    from .store import edition_open
+    edition_open(db,body.edition_id)
+    if rid: edition_open(db,one(db,'results',rid)['edition_id'])
     data={'id':rid or new_id or uuid4().hex,**body.model_dump(mode='json')}
     check_result(db,data)
     if data['fixture_id']:
@@ -155,8 +190,8 @@ def save(db,body,rid=None,*,snapshot=False,new_id=None):
         require(current is None or current['id']==data['match_id'],'Confronto reservado por partida do motor.',409)
     # Historical names survive athlete deletion. New selected IDs must exist; old snapshots may be retained.
     old=one(db,'results',rid) if rid else {}
-    old_ids={ev['player_id'] for ev in [*old.get('events',[]),*lineup_players(old.get('lineups',{}))]}
-    for ev in [*data['events'],*lineup_players(data['lineups'])]:
+    old_ids={ev['player_id'] for ev in [*old.get('events',[]),*lineup_players(old.get('lineups',{})),*performance_players(old.get('performance'))]}
+    for ev in [*data['events'],*lineup_players(data['lineups']),*performance_players(data.get('performance'))]:
         if not snapshot and ev['player_id'] is not None and ev['player_id'] not in old_ids:
             one(db,'players',ev['player_id'])
     if data['edition_id'] is not None and data['season'] is None:
@@ -181,7 +216,9 @@ def patch(db,rid,patch,confirm):
 
 
 def delete(db,rid,confirm):
+    from .store import edition_open
     old=one(db,'results',rid)
+    edition_open(db,old['edition_id'])
     require(not old['match_id'],'Exclua primeiro a partida do motor; o resultado histórico será preservado.',409)
     require(confirm,'Confirme a exclusão do resultado.',409)
     db.execute('DELETE FROM results WHERE id=?',(rid,))
@@ -213,6 +250,32 @@ def fixture_metadata(db,f):
     return {'fixture_id':f['id'],'edition_id':e['id'],'season':e['season'],'competition_name':one(db,'competitions',e['competition_id'])['name'],'week':f['week'],'date':f['date']}
 
 
+def motor_performance(state):
+    """Evidence only: substitutions and goalkeeper of actual shots, never shootout/WO score."""
+    from collections import Counter
+    players=state.get('initial_players') or state.get('players',{})
+    def entry(pid): return {'player_id':pid,'player_name':players[pid]['name']}
+    result={}
+    for side,other in (('home','away'),('away','home')):
+        used=set(); keepers=Counter(); current=state.get('lineups',{}).get(side,{}).get('goalkeeper')
+        if current in players: keepers[current]=0
+        for ev in state.get('events',[]):
+            if ev.get('side')==side and ev['type']=='substitution':
+                pid=ev.get('incoming')
+                if pid in players:
+                    used.add(pid)
+                    if ev.get('out')==current: current=pid; keepers.setdefault(pid,0)
+            if ev.get('side')==side and ev['type']=='keeper_reassignment':
+                current=ev.get('player')
+                if current in players: keepers.setdefault(current,0)
+            if ev.get('side')==other and ev['type'] in ('shot','penalty') and ev.get('keeper') in players:
+                pid=ev['keeper']; keepers.setdefault(pid,0)
+                if ev.get('saved') is False: keepers[pid]+=1
+        # Incomplete old logs must not manufacture keeper totals or assert a clean sheet.
+        recorded=sum(keepers.values()); actual=state.get('score',{}).get(other)
+        result[side]={'used':[entry(pid) for pid in sorted(used)],'keepers':[dict(entry(pid),goals_conceded=n) for pid,n in sorted(keepers.items())] if recorded==actual else None}
+    return result
+
 def snapshot_result(db,mid,state):
     require(state['status']=='finished','Somente partidas encerradas geram resultados.',409)
     existing=match_result(db,mid)
@@ -228,7 +291,7 @@ def snapshot_result(db,mid,state):
     for side,ls in (report.initial_lineups(state) or {}).items():
         def entries(ps): return [{'player_id':p['id'],'player_name':p['name']} for p in ps]
         lineups[side]={'starters':entries([ls['goalkeeper'],*ls['outfield']]),'reserves':entries(ls['reserves'])}
-    data={'origin':'played','match_id':mid,'home_team_id':state['home'],'away_team_id':state['away'],'competition_name':(state.get('competition') or None),'official_score':state['official_score'],'field_score':state['score'],'regulation_score':state.get('regulation_score'),'shootout_score':state.get('shootout',{}).get('score'),'wo':any(e['type']=='wo' for e in state.get('events',[])),'yellow_cards':cards['yellow_card'],'red_cards':cards['red_card'],'events':events,'lineups':lineups,'referee':state.get('referee',{}).get('name')}
+    data={'origin':'played','match_id':mid,'home_team_id':state['home'],'away_team_id':state['away'],'competition_name':(state.get('competition') or None),'official_score':state['official_score'],'field_score':state['score'],'regulation_score':state.get('regulation_score'),'shootout_score':state.get('shootout',{}).get('score'),'wo':any(e['type']=='wo' for e in state.get('events',[])),'yellow_cards':cards['yellow_card'],'red_cards':cards['red_card'],'events':events,'lineups':lineups,'performance':motor_performance(state),'referee':state.get('referee',{}).get('name')}
     if state.get('fixture_id'):
         f=available_fixture(db,state['fixture_id'],state['home'],state['away'],mid)
         data.update(fixture_metadata(db,f))
@@ -242,10 +305,27 @@ def backfill(db):
     generated=0
     for row in db.execute("SELECT id,data FROM matches WHERE status='finished'").fetchall():
         s=load(row['data'])
-        if not match_result(db,row['id']):
+        old=match_result(db,row['id'])
+        if not old:
             require(not s.get('fixture_id'),'Partida vinculada encerrada sem resultado oficial.')
             snapshot_result(db,row['id'],s)
             generated+=1
+        elif old.get('performance') is None:
+            # Enrich only missing metadata from the retained original audit, without
+            # modifying official scores, lineups or events (also in closed editions).
+            perf=motor_performance(s)
+            field=old['field_score'] or (None if old['wo'] else old['official_score'])
+            if field!=s.get('score'):
+                for side in ('home','away'): perf[side]['keepers']=None
+            old['performance']=perf
+            try:
+                validated={'id':old['id'],**Result.model_validate({k:v for k,v in old.items() if k!='id'}).model_dump(mode='json')}
+            except (RuleError, ValidationError):
+                # Earlier official corrections can contradict the motor's original
+                # player assignments. Preserve the correction, leave usage unknown.
+                old['performance']=Performance().model_dump(mode='json')
+                validated={'id':old['id'],**Result.model_validate({k:v for k,v in old.items() if k!='id'}).model_dump(mode='json')}
+            db.execute('UPDATE results SET data=? WHERE id=?',(dump(validated),old['id']))
     return generated
 
 
@@ -255,6 +335,8 @@ def link(db,mid,fid,confirm=False):
     s=load(row['data']); require(s['status']=='finished','Somente partidas encerradas podem ser vinculadas.',409)
     require(s.get('fixture_id') in (None,fid),'Partida já vinculada a outro confronto.',409)
     f=available_fixture(db,fid,s['home'],s['away'],mid)
+    from .store import edition_open
+    edition_open(db,f['edition_id'])
     r=match_result(db,mid) or snapshot_result(db,mid,s)
     if s.get('fixture_id')==fid and r['fixture_id']==fid: return r
     require(r['fixture_id'] is None and r['edition_id'] in (None,f['edition_id']),'Resultado pertence a outra edição ou confronto.',409)

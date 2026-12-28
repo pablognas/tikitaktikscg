@@ -101,6 +101,8 @@ Encerramento manual de edição, com sugestão de campeão a partir da classific
 
 Home acessível pela lista de equipes. Exibir nome e dados institucionais existentes, elenco atual em ordem GOL/DEF/MEI/ATA, atributos, link de edição/escalação, títulos agrupáveis por competição/temporada, participações e partidas agendadas, totais históricos e últimos cinco jogos. Evitar imagens e escudos inventados; usar iniciais se não houver ativo cadastrado.
 
+**Ampliação solicitada no Commit 08:** perfil do clube com cores, estádio e caixa editáveis manualmente; estatísticas gerais, coletivas (V/E/D, maiores vitória/derrota etc.) e individuais (artilharia, partidas, cartões, gols sofridos etc.) filtráveis por competição. Home de jogadores com estatísticas da carreira e filtros simultâneos de clube e competição. Na implementação, os totais são derivados de `results` e os registros individuais usam IDs; listas históricas incompletas não comprovam entrada de reservas, e gols sofridos por goleiro exigem atribuição registrada. Ver decisões operacionais e API na dev.08 do README. Caixa é apenas dado manual, sem motor econômico.
+
 Links para página de retrospecto compartilhada por par de clubes. Identidade canônica do par, sem duplicação de páginas/dados. Mostrar jogos, vitórias de cada clube, empates, gols por lado, histórico cronológico, últimos cinco. Propostas adicionais: filtros por temporada, competição e mando, maiores vitórias, aproveitamento e invencibilidade. Estatísticas devem derivar da mesma fonte de resultados e se atualizar após correções. Partidas sem resultado não contam.
 
 ## 7. UX e persistência

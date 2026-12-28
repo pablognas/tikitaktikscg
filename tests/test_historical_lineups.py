@@ -62,7 +62,7 @@ class HistoricalLineupTests(unittest.TestCase):
                 bad=self.call('GET','/data/export?scope=results'); bad['data']['results'][0]['lineups']={'home':{'starters':[{'player_name':'X'},{'player_name':'X'}]}}
                 self.assertEqual(d.post('/data/import?preview=false',json=bad).status_code,422)
                 self.assertEqual(d.get('/data/export').json()['data'],before)
-        legacy=self.call('GET','/data/export'); legacy['schema_version']=5; legacy['api_version']='0.10.0-dev.04'
+        legacy=self.call('GET','/data/export'); legacy['schema_version']=5; legacy['api_version']='0.10.0-dev.04'; legacy['data'].pop('honours',None)
         for row in legacy['data']['results']: row.pop('lineups')
         path=Path(self.tmp.name)/'old.db'; path.write_bytes(self.c.get('/data/export?format=sqlite').content)
         with closing(sqlite3.connect(path)) as db:

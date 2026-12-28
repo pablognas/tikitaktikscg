@@ -4,7 +4,7 @@ from datetime import datetime, timezone, date
 from pydantic import Field, StrictInt, model_validator, field_validator
 from typing import Literal
 from .editor import Model
-from .store import one, all_data, require, dump, load
+from .store import one, all_data, require, dump, load, edition_open
 
 
 class Competition(Model):
@@ -114,21 +114,25 @@ def create_edition(db, body):
 
 
 def patch_edition(db, eid, patch):
+    edition_open(db,eid)
     old = one(db, 'editions', eid)
     require('competition_id' not in patch, 'A competição de origem da edição é imutável.')
     data = {'id': eid, **Edition.model_validate({**{k:v for k,v in old.items() if k != 'id'}, **patch}).model_dump(mode='json')}
+    require(data['season']==old['season'] or not db.execute('SELECT 1 FROM honours WHERE edition_id=?',(eid,)).fetchone(),'Temporada vinculada a título histórico.',409)
     unique_season(db, data['competition_id'], data['season'], eid)
     db.execute('UPDATE editions SET season=?, data=? WHERE id=?', (data['season'], dump(data), eid))
     return detail(db, eid)
 
 
 def set_participants(db, eid, body):
+    edition_open(db,eid)
     current = {p['team_id']:p for p in participants(db, eid)}
     for tid in body.team_ids:
         one(db, 'teams', tid)
     wanted = set(body.team_ids)
     for tid, p in current.items():
         if tid not in wanted:
+            require(not db.execute('SELECT 1 FROM honours WHERE edition_id=? AND team_id=?',(eid,tid)).fetchone(),'Participante com título histórico.',409)
             require(not db.execute('SELECT 1 FROM group_moves WHERE participation_id=?', (p['id'],)).fetchone(), 'Participação com histórico de grupos não pode ser removida.', 409)
             require(not db.execute('SELECT 1 FROM fixtures WHERE edition_id=? AND (home_team_id=? OR away_team_id=?)', (eid,tid,tid)).fetchone(), 'Participação vinculada a confronto não pode ser removida.', 409)
             require(not db.execute('SELECT 1 FROM results WHERE edition_id=? AND (home_team_id=? OR away_team_id=?)',(eid,tid,tid)).fetchone(),'Participação com resultado oficial não pode ser removida.',409)
@@ -142,12 +146,15 @@ def set_participants(db, eid, body):
 
 def delete_competition(db, cid):
     one(db, 'competitions', cid)
+    require(not db.execute('SELECT 1 FROM honours WHERE competition_id=?',(cid,)).fetchone(),'Competição vinculada a título histórico.',409)
     require(not db.execute('SELECT 1 FROM editions WHERE competition_id=?', (cid,)).fetchone(), 'Exclua explicitamente as edições antes de excluir a competição.', 409)
     db.execute('DELETE FROM competitions WHERE id=?', (cid,))
     return {'id': cid, 'deleted': True}
 
 
 def delete_edition(db, eid):
+    edition_open(db,eid)
+    require(not db.execute('SELECT 1 FROM honours WHERE edition_id=?',(eid,)).fetchone(),'Edição vinculada a título histórico.',409)
     require(not fixtures(db, eid), 'Exclua explicitamente os confrontos antes de excluir a edição.', 409)
     require(not participants(db, eid), 'Remova explicitamente os participantes antes de excluir a edição.', 409)
     require(not groups(db, eid), 'Exclua explicitamente os grupos antes de excluir a edição.', 409)
@@ -167,6 +174,7 @@ def unique_group_name(db, data, gid=None):
 
 
 def create_group(db, body):
+    edition_open(db,body.edition_id)
     data = {'id': uuid4().hex, **body.model_dump(mode='json')}
     unique_group_name(db, data)
     db.execute('INSERT INTO competition_groups VALUES (?,?,?,?,?)', (data['id'], data['edition_id'], data['name'], data['visual_order'], dump(data)))
@@ -175,6 +183,7 @@ def create_group(db, body):
 
 def patch_group(db, gid, patch):
     old = one(db, 'competition_groups', gid)
+    edition_open(db,old['edition_id'])
     require('edition_id' not in patch, 'A edição de origem do grupo é imutável.')
     data = {'id': gid, **Group.model_validate({**{k:v for k,v in old.items() if k != 'id'}, **patch}).model_dump(mode='json')}
     unique_group_name(db, data, gid)
@@ -183,7 +192,7 @@ def patch_group(db, gid, patch):
 
 
 def delete_group(db, gid):
-    one(db, 'competition_groups', gid)
+    edition_open(db,one(db, 'competition_groups', gid)['edition_id'])
     require(not db.execute('SELECT 1 FROM group_moves WHERE from_group_id=? OR to_group_id=?', (gid, gid)).fetchone(), 'Grupo com histórico de movimentações não pode ser excluído.', 409)
     db.execute('DELETE FROM competition_groups WHERE id=?', (gid,))
     return {'id':gid, 'deleted':True}
@@ -206,6 +215,7 @@ def group_history(db, pid=None, eid=None):
 
 def move_participant(db, pid, body):
     p = one(db, 'participations', pid)
+    edition_open(db,p['edition_id'])
     if body.group_id is not None:
         g = one(db, 'competition_groups', body.group_id)
         require(g['edition_id'] == p['edition_id'], 'Grupo pertence a outra edição.')
@@ -272,6 +282,7 @@ def fixtures(db, eid=None, team_id=None, round_label=None, status=None):
 
 
 def create_fixture(db, body):
+    edition_open(db,body.edition_id)
     data = {'id':uuid4().hex, **body.model_dump(mode='json')}
     check_fixture(db,data)
     db.execute('INSERT INTO fixtures VALUES (?,?,?,?,?,?)',(data['id'],data['edition_id'],data['home_team_id'],data['away_team_id'],data['status'],dump(data)))
@@ -280,6 +291,7 @@ def create_fixture(db, body):
 
 def patch_fixture(db, fid, patch):
     old=one(db,'fixtures',fid)
+    edition_open(db,old['edition_id'])
     require('edition_id' not in patch, 'A edição de origem do confronto é imutável.')
     data={'id':fid,**Fixture.model_validate({**{k:v for k,v in old.items() if k!='id'},**patch}).model_dump(mode='json')}
     check_fixture(db,data)
@@ -292,7 +304,7 @@ def patch_fixture(db, fid, patch):
 
 
 def delete_fixture(db,fid):
-    one(db,'fixtures',fid)
+    edition_open(db,one(db,'fixtures',fid)['edition_id'])
     require(not db.execute("SELECT 1 FROM matches WHERE json_extract(data,'$.fixture_id')=? AND status!='cancelled'",(fid,)).fetchone(),'Confronto vinculado a partida do motor.',409)
     require(not db.execute('SELECT 1 FROM results WHERE fixture_id=?',(fid,)).fetchone(),'Exclua explicitamente o resultado antes de excluir o confronto.',409)
     db.execute('DELETE FROM fixtures WHERE id=?',(fid,))

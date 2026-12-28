@@ -1,5 +1,20 @@
 # Changelog — desenvolvimento v0.10
 
+## v0.10.0-dev.08 — feat/club-home
+
+- Home de clubes por link na listagem; perfil editável com cores, estádio e caixa manual em centésimos de XL. Elenco atual, títulos, inscrições, agenda, histórico e indicadores coletivos/individuais por competição.
+- Home de jogadores por ID, incluindo perfil histórico após exclusão quando há resultado; carreira filtrável simultaneamente por clube/competição, totais e registros por clube/competição. Sem vínculo automático de nomes livres.
+- Resultados manuais aceitam entradas confirmadas e gols sofridos por goleiro; finalização captura metadados a partir do motor sem mudar o motor. Preserva dados quando excluir partida, distingue reservas relacionados de participantes efetivos, WO e disputa separados de atribuição individual.
+- `profiles.py`, endpoints read-only `/teams/{tid}/home`, `/players/{pid}/home`; campos novos opcionais em `teams`/`results`, migração idempotente, backups JSON esquema 10 (1–9 legados aceitos), SQLite e merge sem perda de campos novos omitidos por exportação antiga.
+- Sete testes novos (seis API, um navegador); regressão e migração real sintética documentadas em `docs/VALIDACAO_DEV_08.md`. Sem página de confronto direto ou automação econômica; aguardando playtest.
+
+## v0.10.0-dev.07 — feat/club-honours
+
+- Homologação explícita de campeão, sugestão pela tabela e justificativa quando não houver líder isolado com jogos ou houver escolha diferente; bloqueio de confrontos pendentes.
+- Títulos históricos com nome livre ou vínculos, edição/correção confirmada, deduplicação, reabertura com retirada de homologação e reutilização do ID na reconfirmação.
+- Proteção de resultados, agenda, participantes, grupos e regras de edições encerradas; validação também na importação. Nova tabela `honours`, JSON esquema 9 e leitura 1–8.
+- Interface em Competições; exportação parcial e backups completos. Sem mudanças no motor ou Commit 08. 126 testes aprovados (120 anteriores + 6 novos); validação em `docs/VALIDACAO_DEV_07.md`.
+
 ## v0.10.0-dev.06 — feat/competition-standings
 
 - Classificação automática geral, por grupo e sem grupo: PTS/J/V/E/D/GP/GC/SG/CA/CV/Últ.5, inclusive clubes sem jogos; agregados únicos por participação.

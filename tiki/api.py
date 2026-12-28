@@ -9,8 +9,8 @@ import re
 from fastapi.responses import JSONResponse, Response, FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import Field, StrictInt, StrictBool, ValidationError, model_validator
-from . import editor, match_engine as game, report, data_export, data_import, competitions as comp, history, statistics
-from .store import init, transaction, one, all_data, require, RuleError, dump, load
+from . import editor, match_engine as game, report, data_export, data_import, competitions as comp, history, statistics, honours, profiles
+from .store import init, transaction, one, all_data, require, RuleError, dump, load, edition_open
 
 class CreateMatch(editor.Model):
     home: str; away: str
@@ -38,7 +38,7 @@ class Cancel(Version):
 def create_app(db_path=None):
     path=Path(db_path or os.getenv('TIKI_DB','data/tiki.sqlite3')); init(path)
     with transaction(path,True) as db: history.backfill(db); history.check_links(db)
-    app=FastAPI(title='Tiki-Taktiks Card Game — API Global',version='0.10.0-dev.06',description='Protótipo local; edição administrativa e motor de partidas independentes.')
+    app=FastAPI(title='Tiki-Taktiks Card Game — API Global',version='0.10.0-dev.08',description='Protótipo local; edição administrativa e motor de partidas independentes.')
     @app.exception_handler(RuleError)
     async def rule_error(request,exc): return JSONResponse(status_code=exc.status,content={'detail':str(exc)})
     @app.exception_handler(ValidationError)
@@ -49,9 +49,9 @@ def create_app(db_path=None):
     @app.get('/ui', include_in_schema=False)
     def interface(): return FileResponse(web_dir / 'index.html')
     @app.get('/api-info')
-    def root(): return {'name':'Tiki-Taktiks Card Game','version':'0.10.0-dev.06','docs':'/docs','status':'playtest','modules':['editor','match_engine','competitions','history','statistics']}
+    def root(): return {'name':'Tiki-Taktiks Card Game','version':'0.10.0-dev.08','docs':'/docs','status':'playtest','modules':['editor','match_engine','competitions','history','statistics','honours','profiles']}
     @app.get('/data/export',tags=['Dados'],response_class=Response)
-    def export_data(format:Literal['json','sqlite']='json',scope:Literal['all','teams','players','referees','transfers','matches','competitions','editions','participations','competition_groups','group_moves','fixtures','results']='all'):
+    def export_data(format:Literal['json','sqlite']='json',scope:Literal['all','teams','players','referees','transfers','matches','competitions','editions','participations','competition_groups','group_moves','fixtures','results','honours']='all'):
         """Exportação administrativa. Pode conter decks e escolhas secretas de partidas ativas."""
         require(format!='sqlite' or scope=='all','Backup SQLite deve incluir o banco completo.')
         return data_export.download(path,format,scope)
@@ -69,6 +69,25 @@ def create_app(db_path=None):
         target=path.parent/'backups'/name
         require(target.is_file(),'Backup inexistente.',404)
         return FileResponse(target,filename=name,media_type='application/vnd.sqlite3',headers={'Cache-Control':'no-store'})
+    @app.get('/honours',tags=['Títulos'])
+    def list_honours(team_id:str|None=None,edition_id:str|None=None):
+        with transaction(path) as db: return honours.titles(db,team_id,edition_id)
+    @app.post('/honours',status_code=201,tags=['Títulos'])
+    def create_honour(body:honours.HistoricalTitle):
+        with transaction(path,True) as db: return honours.manual(db,body)
+    @app.patch('/honours/{hid}',tags=['Títulos'])
+    def patch_honour(hid:str,body:honours.HistoricalTitle,confirm:bool=False):
+        require(confirm,'Confirme a correção do título.',409)
+        with transaction(path,True) as db: return honours.manual(db,body,hid)
+    @app.delete('/honours/{hid}',tags=['Títulos'])
+    def delete_honour(hid:str,confirm:bool=False):
+        with transaction(path,True) as db: return honours.delete(db,hid,confirm)
+    @app.post('/editions/{eid}/close',tags=['Títulos'])
+    def close_edition(eid:str,body:honours.CloseEdition):
+        with transaction(path,True) as db: return honours.close(db,eid,body)
+    @app.post('/editions/{eid}/reopen',tags=['Títulos'])
+    def reopen_edition(eid:str,body:honours.ReopenEdition):
+        with transaction(path,True) as db: return honours.reopen(db,eid,body)
     @app.get('/competitions',tags=['Competições'])
     def list_competitions():
         with transaction(path) as db: return all_data(db,'competitions')
@@ -175,6 +194,12 @@ def create_app(db_path=None):
     @app.post('/teams',status_code=201,tags=['Edição'])
     def create_team(body:editor.Team):
         with transaction(path,True) as db: return editor.create_team(db,body)
+    @app.get('/teams/{tid}/home',tags=['Perfis'])
+    def club_home(tid:str,competition:str|None=None):
+        with transaction(path) as db: return profiles.club_home(db,tid,competition)
+    @app.get('/players/{pid}/home',tags=['Perfis'])
+    def player_home(pid:str,team_id:str|None=None,competition:str|None=None):
+        with transaction(path) as db: return profiles.player_home(db,pid,team_id,competition)
     @app.get('/teams/{tid}',tags=['Edição'])
     def get_team(tid:str):
         with transaction(path) as db: return {**one(db,'teams',tid),'roster':editor.roster(db,tid)}
@@ -227,6 +252,7 @@ def create_app(db_path=None):
             fixture=None
             if body.fixture_id:
                 fixture=history.available_fixture(db,body.fixture_id,body.home,body.away)
+                edition_open(db,fixture['edition_id'])
                 require(not db.execute('SELECT 1 FROM results WHERE fixture_id=?',(body.fixture_id,)).fetchone(),'Confronto já possui resultado oficial.',409)
             s={**body.model_dump(mode='json'),'extra_time_minutes':extra_minutes,'keeper_rules_version':2,'duel_rules_version':2,'flow_version':2,'timeline_version':2,'penalty_grid_cols':6,'referee':one(db,'referees',body.referee_id),'status':'draft','team_names':{'home':h['name'],'away':a['name']},'preparation':{'home':{'lineup':h['default_lineup'],'conditions':{}},'away':{'lineup':a['default_lineup'],'conditions':{}}}}
             if fixture: s['competition']=history.fixture_metadata(db,fixture)['competition_name']

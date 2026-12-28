@@ -369,7 +369,7 @@ class ApiTests(unittest.TestCase):
     def test_data_export_and_restore(self):
         self.seed(); m=self.start(self.draft()); m=self.choose(m,'away')
         # A exportação administrativa é completa; a súmula permanece pública.
-        data=self.call('GET','/data/export')['data']; self.assertEqual(set(data),{'teams','players','referees','transfers','matches','competitions','editions','participations','competition_groups','group_moves','fixtures','results'})
+        data=self.call('GET','/data/export')['data']; self.assertEqual(set(data),{'teams','players','referees','transfers','matches','competitions','editions','participations','competition_groups','group_moves','fixtures','results','honours'})
         self.assertEqual(len(data['teams']),2); self.assertEqual(len(data['referees']),1)
         state=data['matches'][0]; self.assertEqual(state['version'],m['version']); self.assertIn('deck',state['sides']['away']); self.assertIn('away',state['choices'])
         for scope in data:

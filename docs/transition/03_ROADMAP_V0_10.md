@@ -52,11 +52,13 @@ Entrega `dev.07`. Encerrar edição por decisão do usuário e confirmar campeã
 
 Aceitação: campeão confirmado uma vez, registro de título histórico sem reencenar copa, não duplicar registros, correções explícitas, persistência e backups.
 
-### [ ] 08 — Home dos clubes (`feat/club-home`)
+### [ ] 08 — Home dos clubes e jogadores (`feat/club-home`)
 
 Entrega `dev.08`. Página acessível pela listagem de equipes com nome, dados disponíveis, elenco ordenado e atributos, títulos, competições, estatísticas e últimos jogos, atalhos reais para edição/escalação/agenda/histórico. Preparar área de retrospectos; links para páginas de confronto só quando funcionais no Commit 09.
 
 Aceitação: abrir clubes com e sem histórico/títulos/elenco; mudanças do cadastro refletem elenco atual; resultados históricos preservados; estatísticas batem com a fonte; navegação funciona, menu recolhível e mesa preservados.
+
+**Ampliação expressa em 28/12/2026:** cores, estádio, caixa manual, estatísticas gerais/individuais/coletivas filtráveis por competição; home de jogadores com estatísticas da carreira filtráveis por clube e competição simultaneamente. Registrar entradas e gols sofridos atribuídos quando disponíveis. Entrega dev.08, relatório `../VALIDACAO_DEV_08.md`. Não antecipar retrospectos entre dois clubes.
 
 ### [ ] 09 — Retrospectos entre clubes (`feat/head-to-head`)
 
@@ -79,7 +81,9 @@ Aceitação: atualizar banco v0.9 realista de teste, importar JSON/SQLite legado
 | 03 | Implementado em dev.03; aprovado ao solicitar o próximo commit |
 | 04 | Implementado em dev.04 e dev.04.1; aprovado |
 | 05 | Implementado em dev.05; aprovado |
-| 06 | Implementado em dev.06; aguardando aprovação |
-| 07 a 10 | Não iniciados |
+| 06 | Implementado em dev.06; aprovado |
+| 07 | Implementado em dev.07; aprovado ao solicitar o próximo commit |
+| 08 | Implementado em dev.08 (escopo ampliado); aguardando aprovação |
+| 09 a 10 | Não iniciados |
 
-Próximo: **Commit 07 — Títulos e encerramento**, somente após aprovação da dev.06. A cada entrega, registrar versão-base real, mudanças, testes efetivamente executados, migrações e decisões técnicas. Guardar ZIP de cada dev.NN; não editar o ZIP anterior. O usuário aprova, reprova ou pede correção (ex.: `dev.01.1`) antes de avançar.
+Próximo: **Commit 09 — Retrospectos entre clubes**, somente após aprovação da dev.08. A cada entrega, registrar versão-base real, mudanças, testes efetivamente executados, migrações e decisões técnicas. Guardar ZIP de cada dev.NN; não editar o ZIP anterior. O usuário aprova, reprova ou pede correção (ex.: `dev.01.1`) antes de avançar.

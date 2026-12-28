@@ -1,0 +1,23 @@
+test_active_keeper_and_penalty_maps (test_active_keeper_ui.ActiveKeeperUiTests.test_active_keeper_and_penalty_maps) ... ok
+test_create_edit_participants_and_data_page (test_competitions_ui.CompetitionUiTests.test_create_edit_participants_and_data_page) ... ok
+test_extra_time_form_and_scoreboard (test_extra_time_ui.ExtraTimeUiTests.test_extra_time_form_and_scoreboard) ... ok
+test_manual_fixtures_form_filters_and_delete (test_fixtures_ui.FixtureUiTests.test_manual_fixtures_form_filters_and_delete) ... ok
+test_groups_move_rename_order_and_history (test_groups_ui.GroupUiTests.test_groups_move_rename_order_and_history) ... ok
+test_lineups_create_view_edit (test_historical_lineups_ui.HistoricalLineupUiTests.test_lineups_create_view_edit) ... ok
+test_fixture_result_individual_events_and_history (test_history_ui.HistoryUiTests.test_fixture_result_individual_events_and_history) ... ok
+test_manual_title_and_closure (test_honours_ui.HonoursUiTests.test_manual_title_and_closure) ... ok
+test_random_kickoff_form_and_report (test_kickoff_ui.KickoffUiTests.test_random_kickoff_form_and_report) ... ok
+test_attributes_live_preview_and_persistence (test_lineup_ui.LineupUiTests.test_attributes_live_preview_and_persistence) ... ok
+test_dynamic_groups_dropdown_drag_validation_and_cancel (test_lineup_ui.LineupUiTests.test_dynamic_groups_dropdown_drag_validation_and_cancel) ... ok
+test_initial_lineups_in_match_timeline (test_lineup_ui.LineupUiTests.test_initial_lineups_in_match_timeline) ... ok
+test_play_resume_and_link_finished_fixture (test_match_integration_ui.IntegrationUiTests.test_play_resume_and_link_finished_fixture) ... ok
+test_club_profile_player_career_and_manual_performance (test_profiles_ui.ProfilesUiTests.test_club_profile_player_career_and_manual_performance) ... ok
+test_shootout_form_and_scoreboard (test_shootout_ui.ShootoutUiTests.test_shootout_form_and_scoreboard) ... ok
+test_sidebar_persistence_layout_and_match_selection (test_sidebar_ui.SidebarUiTests.test_sidebar_persistence_layout_and_match_selection) ... ok
+test_tables_and_refresh (test_standings_ui.StandingsUiTests.test_tables_and_refresh) ... ok
+test_viewports_pagination_and_penalty_maps (test_widescreen_ui.WidescreenUiTests.test_viewports_pagination_and_penalty_maps) ... ok
+
+----------------------------------------------------------------------
+Ran 18 tests in 44.221s
+
+OK

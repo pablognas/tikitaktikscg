@@ -81,8 +81,8 @@ class GroupTests(unittest.TestCase):
         before=self.data(); legacy=self.call('GET','/data/export'); legacy['schema_version']=2; legacy['api_version']='0.10.0-dev.01'; legacy['data']={t:before[t] for t in data_import.V2_TABLES}
         legacy_path=Path(self.tmp.name)/'legacy.db'; legacy_path.write_bytes(self.c.get('/data/export?format=sqlite').content)
         with closing(sqlite3.connect(legacy_path)) as db:
-            db.execute('DROP TABLE results'); db.execute('DROP TABLE fixtures'); db.execute('DROP TABLE group_moves'); db.execute('DROP TABLE competition_groups'); db.commit()
-        raw=legacy_path.read_bytes(); expected={**legacy['data'],'competition_groups':[],'group_moves':[],'fixtures':[],'results':[]}
+            db.execute('DROP TABLE honours'); db.execute('DROP TABLE results'); db.execute('DROP TABLE fixtures'); db.execute('DROP TABLE group_moves'); db.execute('DROP TABLE competition_groups'); db.commit()
+        raw=legacy_path.read_bytes(); expected={**legacy['data'],'competition_groups':[],'group_moves':[],'fixtures':[],'results':[],'honours':[]}
         for _ in range(2):
             with TestClient(create_app(legacy_path)) as d:
                 self.assertEqual(d.get('/data/export').json()['data'],expected); self.assertTrue(all(p['group_id'] is None for p in d.get('/participations').json()))

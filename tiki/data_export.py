@@ -12,7 +12,7 @@ def snapshot(path, scope):
     """Uma transação de leitura garante visão consistente de todas as tabelas."""
     with transaction(path) as db:
         data = {}
-        for table in ('teams','players','referees','transfers','matches','competitions','editions','participations','competition_groups','group_moves','fixtures','results'):
+        for table in ('teams','players','referees','transfers','matches','competitions','editions','participations','competition_groups','group_moves','fixtures','results','honours'):
             if scope not in ('all',table):
                 continue
             if table=='transfers':
@@ -23,7 +23,7 @@ def snapshot(path, scope):
                 data[table]=all_data(db,table)
                 if table=='players':
                     for p in data[table]: p.setdefault('grid_cols',8)
-        return {'schema_version':8,'api_version':'0.10.0-dev.06','exported_at':datetime.now(timezone.utc).isoformat(),'scope':scope,'administrative':True,'data':data}
+        return {'schema_version':10,'api_version':'0.10.0-dev.08','exported_at':datetime.now(timezone.utc).isoformat(),'scope':scope,'administrative':True,'data':data}
 
 
 def sqlite_backup(path):

@@ -42,10 +42,25 @@ class Lineup(Model):
         ids=[self.goalkeeper,*self.outfield,*self.reserves]
         if len(ids)!=len(set(ids)): raise ValueError('Atleta repetido na escalação.')
         return self
-class Team(Model):
+class ClubProfile(Model):
+    # Monetary unit is XL; integer hundredths, unknown is null.
+    colors: list[str] = Field(default_factory=list, max_length=6)
+    stadium: str | None = Field(default=None, min_length=1, max_length=200)
+    cash_cents: StrictInt | None = Field(default=None, ge=-9007199254740991, le=9007199254740991)
+    @field_validator('colors')
+    @classmethod
+    def valid_colors(cls, values):
+        import re
+        if any(not re.fullmatch(r'#[0-9a-fA-F]{6}', v) for v in values):
+            raise ValueError('Use cores no formato #RRGGBB.')
+        values=[v.upper() for v in values]
+        if len(set(values))!=len(values): raise ValueError('Cores repetidas.')
+        return values
+
+class Team(ClubProfile):
     name: str=Field(min_length=1); country: str=Field(min_length=1)
     default_lineup: Lineup|None=None
-class TeamPatch(Model):
+class TeamPatch(ClubProfile):
     name: str|None=None; country: str|None=None
 class Player(Model):
     name: str=Field(min_length=1)
@@ -113,7 +128,8 @@ def create_team(db,body):
 
 def update_team(db,tid,body):
     t=one(db,'teams',tid); unlocked(db,tid); patch=body.model_dump(exclude_unset=True)
-    for k,v in patch.items(): require(isinstance(v,str) and bool(v),f'{k} inválido.')
+    for k in ('name','country'):
+        if k in patch: require(isinstance(patch[k],str) and bool(patch[k]),f'{k} inválido.')
     t.update(patch); db.execute('UPDATE teams SET data=? WHERE id=?',(dump(t),tid)); return t
 
 def set_lineup(db,tid,body):
