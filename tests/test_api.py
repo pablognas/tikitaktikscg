@@ -958,6 +958,11 @@ class ApiTests(unittest.TestCase):
     def test_extra_time_disabled_or_regulation_winner(self):
         self.seed(n=6)
         m=self.start(self.extra_draft(False)); m=self.extra_until(m,lambda m:m['status']=='finished'); self.assertEqual(m['round'],10); self.assertFalse(any(e['type']=='extra_time_start' for e in m['events']))
+        # A partida anterior pode desgastar/lesionar cartas de forma aleatória.
+        # Configure condições e atributos de teste para garantir gol no primeiro chute.
+        for side in ('home','away'):
+            for pid in self.ids[side]:
+                self.call('PATCH',f'/players/{pid}',{'condition':ZERO,**({'atk':150} if side=='home' else {'defense':10})})
         m=self.start(self.extra_draft(True));
         # Marcar um gol real no primeiro lance e recusar as finalizações posteriores.
         while m['phase']!='shoot': m=self.step(m)

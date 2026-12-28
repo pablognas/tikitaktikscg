@@ -1,0 +1,10 @@
+test_backups_legacy_defaults_and_persistence (test_standings.StandingsTests.test_backups_legacy_defaults_and_persistence) ... ok
+test_incomplete_cards_and_config_validation (test_standings.StandingsTests.test_incomplete_cards_and_config_validation) ... ok
+test_scope_wo_shootout_chronology_and_cards (test_standings.StandingsTests.test_scope_wo_shootout_chronology_and_cards) ... ok
+test_specification_example_and_recalculation (test_standings.StandingsTests.test_specification_example_and_recalculation) ... ok
+test_tiebreakers_balanced_multiway_and_missing (test_standings.StandingsTests.test_tiebreakers_balanced_multiway_and_missing) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 0.857s
+
+OK

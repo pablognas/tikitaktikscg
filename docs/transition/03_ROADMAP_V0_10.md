@@ -1,6 +1,6 @@
 # Roadmap incremental — v0.10.0
 
-**Base:** `0.9.0-dev.12` (ZIP original). **Estado atual:** 5/10 implementados; Commits 01 a 04 (incluindo revisão dev.04.1) aprovados; Commit 05 implementado na dev.05, aguardando playtest/aprovação. O usuário aceitou a ordem em 27/12/2026. Não executar vários commits na mesma entrega. Cada pacote é cumulativo e completo, e o próximo só começa depois da aprovação do anterior.
+**Base:** `0.9.0-dev.12` (ZIP original). **Estado atual:** 6/10 implementados; Commits 01 a 05 (incluindo revisão dev.04.1) aprovados; Commit 06 implementado na dev.06, aguardando playtest/aprovação. O usuário aceitou a ordem em 27/12/2026. Não executar vários commits na mesma entrega. Cada pacote é cumulativo e completo, e o próximo só começa depois da aprovação do anterior.
 
 ## Ordem e limites de escopo
 
@@ -38,11 +38,13 @@ Aceitação: finalizar partida normal, prorrogação, disputa e WO conforme regr
 
 **Entrega dev.05:** política de exclusão preserva resultado oficial desvinculado; jogos encerrados legados viram resultados avulsos por ID sem inferir edição. Cancelamento libera a agenda. Relatório em `../VALIDACAO_DEV_05.md`.
 
-### [ ] 06 — Classificação automática (`feat/competition-standings`)
+### [x] 06 — Classificação automática (`feat/competition-standings`)
 
 Entrega `dev.06`. Implementar `statistics.py` ou equivalente, tabelas geral e por grupo, pontos configuráveis, critérios de desempate, PTS/J/V/E/D/GP/GC/SG/CA/CV/Últ.5. Usar resultados oficiais como fonte única. Incluir clubes sem jogos; sinalizar dados incompletos. Definir política do confronto direto multilateral e cartões ausentes, conforme especificação.
 
 Aceitação: exemplo A/B/C/D da especificação; mudança de grupo sem perder pontos/gols/cartões; jogo entre grupos computa para ambos; correção e exclusão recalculam; pontos 2–1–0 e 3–1–0; empates com pênaltis e WO; últimos 5 em ordem esportiva; empate de critérios, confrontos ausentes e mais de dois clubes; mesmo agregado na classificação geral e por grupo. Nenhum confronto gerado.
+
+**Entrega dev.06:** classificação derivada em consulta, critérios configuráveis, minitabela balanceada sem reaplicação, cartões parciais sinalizados e cronologia incompleta marcada. Relatório `../VALIDACAO_DEV_06.md`.
 
 ### [ ] 07 — Títulos e encerramento (`feat/club-honours`)
 
@@ -75,7 +77,9 @@ Aceitação: atualizar banco v0.9 realista de teste, importar JSON/SQLite legado
 | 01 | Implementado em dev.01; aprovado ao solicitar o próximo commit |
 | 02 | Implementado em dev.02; aprovado ao solicitar o próximo commit |
 | 03 | Implementado em dev.03; aprovado ao solicitar o próximo commit |
-| 04 | Implementado em dev.04; aguardando aprovação |
-| 05 a 10 | Não iniciados |
+| 04 | Implementado em dev.04 e dev.04.1; aprovado |
+| 05 | Implementado em dev.05; aprovado |
+| 06 | Implementado em dev.06; aguardando aprovação |
+| 07 a 10 | Não iniciados |
 
-Próximo: **Commit 06 — Classificação automática**, somente após aprovação da dev.05. A cada entrega, registrar versão-base real, mudanças, testes efetivamente executados, migrações e decisões técnicas. Guardar ZIP de cada dev.NN; não editar o ZIP anterior. O usuário aprova, reprova ou pede correção (ex.: `dev.01.1`) antes de avançar.
+Próximo: **Commit 07 — Títulos e encerramento**, somente após aprovação da dev.06. A cada entrega, registrar versão-base real, mudanças, testes efetivamente executados, migrações e decisões técnicas. Guardar ZIP de cada dev.NN; não editar o ZIP anterior. O usuário aprova, reprova ou pede correção (ex.: `dev.01.1`) antes de avançar.

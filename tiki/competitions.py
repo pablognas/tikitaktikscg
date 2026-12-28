@@ -12,12 +12,24 @@ class Competition(Model):
     description: str | None = None
 
 
+DEFAULT_TIE_BREAKERS = ['wins','goal_difference','goals_for','head_to_head','yellow_cards','red_cards']
+TieBreaker = Literal['wins','goal_difference','goals_for','head_to_head','yellow_cards','red_cards']
+
+
 class Edition(Model):
     competition_id: str = Field(min_length=1)
     season: str = Field(min_length=1)
     points_win: StrictInt = Field(default=3, ge=0)
     points_draw: StrictInt = Field(default=1, ge=0)
     points_loss: StrictInt = Field(default=0, ge=0)
+    tie_breakers: list[TieBreaker] = Field(default_factory=lambda: DEFAULT_TIE_BREAKERS.copy(), max_length=6)
+
+    @field_validator('tie_breakers')
+    @classmethod
+    def unique_criteria(cls, values):
+        if len(set(values)) != len(values):
+            raise ValueError('Critérios de desempate repetidos.')
+        return values
 
 
 class Participation(Model):

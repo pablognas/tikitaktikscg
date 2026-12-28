@@ -50,6 +50,7 @@ class IntegrationTests(TestCase):
         self.call('POST','/matches',{**self.body,'home':self.body['away'],'away':self.body['home']},422)
         self.call('PATCH','/fixtures/'+fid,{'status':'cancelled'},409); self.call('DELETE','/fixtures/'+fid,status=409)
         m=self.start(m); self.assertEqual(m['fixture_id'],fid); self.assertEqual(self.call('GET','/results'),[])
+        self.assertEqual(self.call('GET',f'/editions/{self.eid}/standings')['result_count'],0)
         self.assert_roundtrip(m)
         # Real goal then advance with no further shots; failure of history persistence must undo final command and physical effects.
         m=self.extra_until(m,lambda x:x['phase']=='shoot')
@@ -65,10 +66,15 @@ class IntegrationTests(TestCase):
         self.assertEqual(m['status'],'finished'); r=self.result(m['id']); self.assertEqual(r['fixture_id'],fid); self.assertEqual(r['edition_id'],self.eid); self.assertEqual(r['season'],'1872'); self.assertEqual(r['week'],8)
         self.assertEqual(r['official_score'],m['official_score']); self.assertEqual(r['field_score'],m['score']); self.assertEqual(r['yellow_cards'],{'home':0,'away':0}); self.assertEqual(r['lineups']['home']['starters'][0]['player_id'],self.ids['home'][0]); self.assertEqual(r['lineups']['away']['reserves'][0]['player_id'],self.ids['away'][-1]); self.assertTrue(any(e['type']=='goal' and e['player_name'] for e in r['events']))
         self.assertEqual(self.call('PUT',f'/matches/{m["id"]}/fixture/{fid}'),r); self.assertEqual(len(self.call('GET','/results')),1)
+        standings=self.call('GET',f'/editions/{self.eid}/standings'); self.assertEqual(standings['result_count'],1)
+        for side,other in [('home','away'),('away','home')]:
+            row=next(x for x in standings['general']['rows'] if x['team_id']==self.teams[side]); self.assertEqual((row['played'],row['goals_for'],row['goals_against']),(1,r['official_score'][side],r['official_score'][other]))
+        self.assertEqual(self.call('GET',f'/editions/{self.eid}/standings'),standings)
         self.call('POST',f'/matches/{m["id"]}/commands',{'version':m['version']-1,'side':'home','action':'shoot','data':{'use':False}},409)
         self.assert_roundtrip(m)
         self.call('DELETE','/results/'+r['id']+'?confirm=true',status=409)
         self.call('DELETE',f'/matches/{m["id"]}?version={m["version"]}'); self.assertEqual(self.call('GET','/results/'+r['id']),{**r,'match_id':None})
+        self.assertEqual(self.call('GET',f'/editions/{self.eid}/standings'),standings)
 
     def test_cancel_releases_fixture_and_manual_conflict(self):
         self.seed(n=6); fid=self.setup_fixture(); m=self.draft(fid); m=self.start(m)

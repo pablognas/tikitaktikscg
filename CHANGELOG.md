@@ -1,5 +1,13 @@
 # Changelog — desenvolvimento v0.10
 
+## v0.10.0-dev.06 — feat/competition-standings
+
+- Classificação automática geral, por grupo e sem grupo: PTS/J/V/E/D/GP/GC/SG/CA/CV/Últ.5, inclusive clubes sem jogos; agregados únicos por participação.
+- Fonte exclusiva de resultados oficiais; correções/exclusões e mudança de pontos recalculam sem deltas. WO oficial, disputa separada; movimentação de grupo não apaga dados.
+- Critérios configuráveis de desempate; confronto direto por minitabela com cobertura balanceada, cartões incompletos sinalizados e empates esportivos preservados. Retrospecto cronológico com indicação de lacunas.
+- Nova rota `GET /editions/{eid}/standings`; migração aditiva do JSON de edições, backup JSON esquema 8 (leitura 1–7). Sem novas tabelas, sem alteração no motor.
+- Validação em `docs/VALIDACAO_DEV_06.md`. Entrega para playtest, sem Commit 07.
+
 ## v0.10.0-dev.05 — feat/competition-match-integration
 
 - Jogar confronto por ID, mandos fixos, preparação/retomada pelo fluxo existente e cancelamento que libera a agenda.

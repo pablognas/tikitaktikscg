@@ -56,6 +56,13 @@ def init(path):
                 if 'lineups' not in data:
                     data['lineups']={side:{'starters':None,'reserves':None} for side in ('home','away')}
                     db.execute('UPDATE results SET data=? WHERE id=?',(dump(data),row['id']))
+            # dev.06: default ordering for existing editions; no stored standings.
+            from .competitions import DEFAULT_TIE_BREAKERS
+            for row in db.execute('SELECT id,data FROM editions').fetchall():
+                data=load(row['data'])
+                if 'tie_breakers' not in data:
+                    data['tie_breakers']=DEFAULT_TIE_BREAKERS.copy()
+                    db.execute('UPDATE editions SET data=? WHERE id=?',(dump(data),row['id']))
             db.commit()
         except BaseException:
             db.rollback(); raise

@@ -132,3 +132,15 @@ body.sidebar-collapsed{grid-template-columns:minmax(0,1fr)}
 .historical-lineup-details{border-top:1px solid var(--line);margin-top:12px;padding-top:12px;overflow-wrap:anywhere}
 .historical-lineup-details section{margin:12px 0}
 .historical-lineup-details ol{padding-left:22px}
+
+/* Commit 06: compact, horizontally scrollable standings; no changes to match board. */
+.standings-panel { margin: 1rem 0; }
+.standings-panel table { min-width: 800px; }
+.standings-panel th, .standings-panel td { white-space: nowrap; padding: .45rem .6rem; font-variant-numeric: tabular-nums; }
+.standings-panel td:nth-child(2) { white-space: normal; min-width: 9rem; }
+.standings-panel details { margin: .8rem 0; }
+.standings-form { display: inline-flex; gap: .2rem; align-items: center; }
+.standings-form span { min-width: 1.35rem; text-align: center; border-radius: .25rem; font-weight: 600; }
+.standings-form .form-V { background: #205c3d; color: #e4f8e8; }
+.standings-form .form-E { background: #454b53; color: #fff; }
+.standings-form .form-D { background: #782f37; color: #fff; }

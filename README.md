@@ -1,6 +1,32 @@
-# Tiki-Taktiks Card Game — Interface / API v0.10.0-dev.05
+# Tiki-Taktiks Card Game — Interface / API v0.10.0-dev.06
 
 **Protótipo de PLAYTEST.** Motor de edição e motor de partidas independentes, coordenados pela API global. Não altera os documentos do projeto nem importa automaticamente regras da gestão de 1872 ou do Futebol XL posicional.
+
+## v0.10.0-dev.06 — Commit 06: classificação automática
+
+**PLAYTEST / implementação administrativa.** Base exata: dev.05 aprovada. A classificação deriva exclusivamente de `results`, sem tabela de agregados, sem geração de confrontos e sem mudança no motor. As notas abaixo sobre versões anteriores são históricas.
+
+### Uso
+
+Abra **Competições → Abrir edições**. Cada edição exibe a classificação geral e, quando existirem, as tabelas por grupo e de participantes sem grupo. PTS, J, V, E, D, GP, GC, SG, CA, CV e Últ. 5 incluem todos os resultados oficiais da edição, inclusive confrontos intergrupos. Clubes sem jogos aparecem com totais zero. Mover um clube altera apenas sua posição/grupo de apresentação: os agregados da participação permanecem os mesmos. Registrar, corrigir ou excluir um resultado ou alterar a pontuação recalcula a tabela na próxima atualização da tela. O botão Atualizar refaz a consulta após alterações externas.
+
+Em **Editar edição**, configure pontos por vitória, empate e derrota, e escolha a ordem dos seis critérios opcionais de desempate (sem repetir; espaços vazios ignorados). Pontos são sempre o primeiro critério. Padrão: pontos, vitórias, saldo, gols pró, confronto direto, menos amarelos, menos vermelhos. `tie_breakers=[]` usa apenas pontos. Posições com `=` são empates esportivos não resolvidos (ex.: 1=, 1=, 3); nome/ID serve apenas à apresentação. Nenhum campeão é atribuído automaticamente.
+
+### Interpretações operacionais para validação
+
+- Confronto direto: para cada bloco ainda empatado, usar minitabela de pontos configurados, saldo e gols pró somente se cada par tiver ao menos um jogo e a mesma quantidade de jogos que os demais pares. Caso contrário, ignorar esse critério no bloco e indicar por quê. Aplicar a minitabela uma única vez; não recalculá-la nos subgrupos formados por ela. Os critérios seguintes continuam válidos. Posições de cada grupo usam seus próprios blocos empatados; os totais são exatamente os da edição.
+- CA/CV: somar os totais quando conhecidos, ou o mínimo identificado pelos eventos quando o total for desconhecido. Não contar advertências verbais. `≥n (x/y)` indica subtotal conhecido e cobertura de totais (x jogos com total conhecido em y disputados). Se algum clube de um bloco tem cartões incompletos para aquele tipo, omitir aquele critério no bloco; outros critérios completos ainda podem desempatar. Os dois amarelos e o vermelho efetivamente registrados por expulsão contam como eventos distintos, sem inferir sanções.
+- WO usa o placar oficial; disputa de pênaltis não altera os gols nem o empate de campo; prorrogação integra o placar oficial. Jogos do motor sem resultado oficial, agendados, cancelados, partidas avulsas e outras edições não contam. Resultados oficiais manuais sem confronto, mas com edição, contam. Não somar `matches` a `results`.
+- Últ. 5: usar a chave histórica da dev.04 (temporada e ordem explícita, depois semana, depois data, ID como desempate visual), mostrar do mais antigo ao mais recente. Se todos os campos de ordem do resultado faltarem, usar semana/data do confronto vinculado, se existentes. Jogos totalmente sem ordem não são incluídos no retrospecto; ainda contam nos totais. `*` marca ordem desconhecida, referências mistas ou coincidências ambíguas; não afirmar cronologia exata quando faltam dados. Corrigir a ordem no histórico para sanar a lacuna.
+- Nenhum título, promoção, rebaixamento, suspensão automática, economia ou regra esportiva nova. Todas as competições do módulo continuam em pontos corridos.
+
+### API, backup e migração
+
+`GET /editions/{eid}/standings` devolve `edition_id`, `tie_breakers` (inclui `points`), `result_count`, `general`, `groups` e `ungrouped`. Cada visualização contém `rows` e `skipped_tiebreakers` (critério, clubes, motivo). A linha tem `team_id`, `team_name`, `participation_id`, `group_id`, `position`, `tied`, `points`, `played`, `wins`, `draws`, `losses`, `goals_for`, `goals_against`, `goal_difference`, `yellow_cards`, `red_cards`, `yellow_cards_complete_games`, `red_cards_complete_games`, `last_five` (V/E/D), `last_five_result_ids`, `chronology_unknown_games` e `chronology_incomplete`. É uma consulta de leitura; não retorna estados secretos. ID inexistente: 404.
+
+`POST /editions` e `PATCH /editions/{eid}` aceitam `tie_breakers` (lista ordenada sem repetição, dos valores `wins`, `goal_difference`, `goals_for`, `head_to_head`, `yellow_cards`, `red_cards`). Não inclua `points` na lista enviada. Campo omitido na criação/legado usa o padrão; omitido na edição preserva configuração anterior. Integração com JSON/SQLite imediata.
+
+Encerre dev.05, faça backup de `data/tiki.sqlite3` (ou `TIKI_DB`), extraia dev.06 em pasta separada, copie o banco e execute `python main.py`. Migração idempotente inclui apenas o campo `tie_breakers` nas edições existentes sem configuração; não cria tabelas novas nem persiste estatísticas. Backup JSON esquema **8**, leitura 1–7 e SQLite anteriores. Para rollback, restaure a cópia pré-migração em instalação dev.05; a versão anterior não conhece o novo campo. Não abra o banco atualizado na versão antiga. Consulte `docs/VALIDACAO_DEV_06.md` e `docs/test-logs/dev06/`.
 
 ## v0.10.0-dev.05 — Commit 05: integração com o motor de partidas
 
@@ -61,13 +87,14 @@ Abra http://127.0.0.1:8000/docs (Swagger: escolha o endpoint, clique em **Try it
 - `tiki/api.py`: fachada HTTP, validação, preparação, controle de versões e transações; comunica os dois motores.
 - `tiki/report.py`: exportação dos eventos da partida em TXT e JSON.
 - `tiki/competitions.py`: cadastro de competições, edições, participantes, grupos e confrontos manuais, independente do motor de partidas.
+- `tiki/statistics.py`: classificação geral e por grupo derivada dos resultados oficiais; critérios configuráveis e tratamento de dados incompletos.
 - `tiki/history.py`: fonte comum de resultados oficiais, manuais e jogados; snapshots históricos, associação por ID e validação, coordenados pela API global.
 - `tiki/store.py`: persistência SQLite; `teams`, `players`, `referees`, `transfers`, `matches`, `competitions`, `editions`, `participations`, `competition_groups`, `group_moves`, `fixtures`, `results`. O estado completo das partidas é armazenado em JSON; IDs de equipes/jogadores são estáveis.
 - `tests/test_api.py`: testes integrados executáveis por `python -m unittest discover -s tests -v`.
 
 O banco nasce vazio. Não foram inventados atributos de cartas nem resultados oficiais do cenário.
 
-**Atualização v0.10:** veja o complemento 04.1 — escalações históricas ao final deste README. As seções anteriores são mantidas como histórico; os backups atuais usam esquema JSON 6, com leitura dos esquemas 1 a 5.
+**Atualização v0.10:** as seções sobre versões anteriores são mantidas como histórico; os backups atuais usam esquema JSON 8, com leitura dos esquemas 1 a 7.
 
 ## Cadastro
 

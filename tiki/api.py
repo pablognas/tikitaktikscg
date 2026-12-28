@@ -9,7 +9,7 @@ import re
 from fastapi.responses import JSONResponse, Response, FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import Field, StrictInt, StrictBool, ValidationError, model_validator
-from . import editor, match_engine as game, report, data_export, data_import, competitions as comp, history
+from . import editor, match_engine as game, report, data_export, data_import, competitions as comp, history, statistics
 from .store import init, transaction, one, all_data, require, RuleError, dump, load
 
 class CreateMatch(editor.Model):
@@ -38,7 +38,7 @@ class Cancel(Version):
 def create_app(db_path=None):
     path=Path(db_path or os.getenv('TIKI_DB','data/tiki.sqlite3')); init(path)
     with transaction(path,True) as db: history.backfill(db); history.check_links(db)
-    app=FastAPI(title='Tiki-Taktiks Card Game — API Global',version='0.10.0-dev.05',description='Protótipo local; edição administrativa e motor de partidas independentes.')
+    app=FastAPI(title='Tiki-Taktiks Card Game — API Global',version='0.10.0-dev.06',description='Protótipo local; edição administrativa e motor de partidas independentes.')
     @app.exception_handler(RuleError)
     async def rule_error(request,exc): return JSONResponse(status_code=exc.status,content={'detail':str(exc)})
     @app.exception_handler(ValidationError)
@@ -49,7 +49,7 @@ def create_app(db_path=None):
     @app.get('/ui', include_in_schema=False)
     def interface(): return FileResponse(web_dir / 'index.html')
     @app.get('/api-info')
-    def root(): return {'name':'Tiki-Taktiks Card Game','version':'0.10.0-dev.05','docs':'/docs','status':'playtest','modules':['editor','match_engine','competitions','history']}
+    def root(): return {'name':'Tiki-Taktiks Card Game','version':'0.10.0-dev.06','docs':'/docs','status':'playtest','modules':['editor','match_engine','competitions','history','statistics']}
     @app.get('/data/export',tags=['Dados'],response_class=Response)
     def export_data(format:Literal['json','sqlite']='json',scope:Literal['all','teams','players','referees','transfers','matches','competitions','editions','participations','competition_groups','group_moves','fixtures','results']='all'):
         """Exportação administrativa. Pode conter decks e escolhas secretas de partidas ativas."""
@@ -93,6 +93,9 @@ def create_app(db_path=None):
     @app.get('/editions/{eid}',tags=['Competições'])
     def get_edition(eid:str):
         with transaction(path) as db: return comp.detail(db,eid)
+    @app.get('/editions/{eid}/standings',tags=['Competições'])
+    def get_standings(eid:str):
+        with transaction(path) as db: return statistics.standings(db,eid)
     @app.patch('/editions/{eid}',tags=['Competições'])
     def patch_edition(eid:str,body:dict=Body(...)):
         with transaction(path,True) as db: return comp.patch_edition(db,eid,body)

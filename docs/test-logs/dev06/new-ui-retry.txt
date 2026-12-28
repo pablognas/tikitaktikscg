@@ -1,0 +1,48 @@
+test_tables_and_refresh (test_standings_ui.StandingsUiTests.test_tables_and_refresh) ... ERROR
+
+======================================================================
+ERROR: test_tables_and_refresh (test_standings_ui.StandingsUiTests.test_tables_and_refresh)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/tt06/work/tests/test_standings_ui.py", line 36, in test_tables_and_refresh
+    page.get_by_role('button',name='Editar edição',exact=True).click(); page.get_by_label('Pontos por vitória').fill('2'); page.get_by_label('Desempate 1',exact=True).select_option(''); page.get_by_role('button',name='Salvar',exact=True).click(); page.wait_for_selector('#modal',state='hidden'); page.wait_for_function("!document.body.hasAttribute('aria-busy')"); self.assertEqual(pts('Equipe A'),'2'); self.assertNotIn('Vitórias',api.get(f'/editions/{eid}').json()['tie_breakers'])
+                                                                                                                           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^
+  File "/opt/pyvenv/lib/python3.13/site-packages/playwright/sync_api/_generated.py", line 17636, in select_option
+    self._sync(
+    ~~~~~~~~~~^
+        self._impl_obj.select_option(
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<7 lines>...
+        )
+        ^
+    )
+    ^
+  File "/opt/pyvenv/lib/python3.13/site-packages/playwright/_impl/_sync_base.py", line 115, in _sync
+    return task.result()
+           ~~~~~~~~~~~^^
+  File "/opt/pyvenv/lib/python3.13/site-packages/playwright/_impl/_locator.py", line 597, in select_option
+    return await self._frame.select_option(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<3 lines>...
+    )
+    ^
+  File "/opt/pyvenv/lib/python3.13/site-packages/playwright/_impl/_frame.py", line 781, in select_option
+    return await self._channel.send("selectOption", self._timeout, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/pyvenv/lib/python3.13/site-packages/playwright/_impl/_connection.py", line 69, in send
+    return await self._connection.wrap_api_call(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<3 lines>...
+    )
+    ^
+  File "/opt/pyvenv/lib/python3.13/site-packages/playwright/_impl/_connection.py", line 559, in wrap_api_call
+    raise rewrite_error(error, f"{parsed_st['apiName']}: {error}") from None
+playwright._impl._errors.TimeoutError: Locator.select_option: Timeout 30000ms exceeded.
+Call log:
+  - waiting for get_by_label("Desempate 1", exact=True)
+
+
+----------------------------------------------------------------------
+Ran 1 test in 31.375s
+
+FAILED (errors=1)

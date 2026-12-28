@@ -65,8 +65,8 @@ def parse(raw):
     require(0<len(raw)<=MAX_BYTES,'Arquivo vazio ou maior que 100 MiB.',413 if len(raw)>MAX_BYTES else 422)
     if raw.startswith(b'SQLite format 3\x00'): return read_sqlite(raw)
     root=obj(json.loads(raw.decode('utf-8-sig')))
-    require(type(root.get('schema_version')) is int and root['schema_version'] in (1,2,3,4,5,6,7) and root.get('administrative') is True,'Use um JSON administrativo exportado em Dados (não uma súmula).')
-    allowed={1:LEGACY_TABLES,2:V2_TABLES,3:V3_TABLES,4:V4_TABLES,5:TABLES,6:TABLES,7:TABLES}[root['schema_version']]
+    require(type(root.get('schema_version')) is int and root['schema_version'] in (1,2,3,4,5,6,7,8) and root.get('administrative') is True,'Use um JSON administrativo exportado em Dados (não uma súmula).')
+    allowed={1:LEGACY_TABLES,2:V2_TABLES,3:V3_TABLES,4:V4_TABLES,5:TABLES,6:TABLES,7:TABLES,8:TABLES}[root['schema_version']]
     scope=root.get('scope'); require(scope in ('all',*allowed),'Escopo inválido.')
     data=obj(root.get('data')); require(set(data)==(set(allowed) if scope=='all' else {scope}),'Categorias ausentes ou inesperadas no arquivo.')
     return scope,data

@@ -87,6 +87,8 @@ Outras decisões propostas:
 
 Não implementar métricas econômicas, IPC/CIL/CIC, RIS, premiações, acesso/rebaixamento, contratos ou suspensões automáticas neste ciclo.
 
+**Decisão operacional implementada na dev.06 (para validação em playtest):** desempates configuráveis por edição, sempre com pontos em primeiro lugar. Minitabela de confronto direto por pontos/saldo/gols pró, aplicada uma vez ao bloco empatado quando todos os pares têm igual número positivo de jogos. Se não houver cobertura balanceada, omitir o critério nesse bloco. Omitir critério de cartões quando algum membro do bloco tiver total desconhecido para aquele tipo. Prosseguir aos critérios seguintes, sem resolver empate por nome/ID. Subtotais incluem eventos identificados em jogos de total desconhecido, com cobertura sinalizada. Últimos cinco usam a chave histórica de ordenação; jogos sem ordem esportiva (inclusive no confronto vinculado) ficam fora do retrospecto e sinalizados, mas entram nos totais. Referências mistas ou ambíguas são sinalizadas. Classificação geral e por grupo recalculadas sobre os mesmos agregados, sem títulos automáticos.
+
 ### Exemplo de aceitação (fictício)
 
 Grupo A: A, B; grupo B: C, D. Resultados manuais: A 2–1 B; C 0–2 D; A 1–1 C; B 3–0 D; A 2–0 D; C 0–0 B. Com 3–1–0, A = 7 pts, 3J, 2V, 1E, 0D, 5GP, 2GC, +3SG. Mover A para B: manter exatamente os mesmos totais e seus últimos resultados V/E/V. Não gerar novo confronto. Corrigir A 2–0 D para 0–0: A = 5 pts, 1V, 2E, 3GP, 2GC, +1SG. Recalcular D também. Exemplo somente para teste, nunca inserir na campanha real.
