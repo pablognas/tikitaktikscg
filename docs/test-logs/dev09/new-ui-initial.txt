@@ -1,0 +1,48 @@
+test_shared_page_and_filters (test_head_to_head_ui.HeadToHeadUiTests.test_shared_page_and_filters) ... ERROR
+
+======================================================================
+ERROR: test_shared_page_and_filters (test_head_to_head_ui.HeadToHeadUiTests.test_shared_page_and_filters)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/data/dev09/tiki_taktiks_api/tests/test_head_to_head_ui.py", line 36, in test_shared_page_and_filters
+    page.get_by_label('Competição',exact=True).select_option('id:'+liga);idle();self.assertEqual(count(),2);page.get_by_label('Temporada',exact=True).select_option('season:1872');idle();self.assertEqual(count(),1);page.get_by_label('Mando',exact=True).select_option(b);idle();self.assertEqual(count(),0);self.assertIn('Nenhuma partida registrada',page.get_by_role('region',name='Comparação histórica').inner_text());page.get_by_label('Mando',exact=True).select_option(a);idle();self.assertEqual(count(),1)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^
+  File "/opt/pyvenv/lib/python3.13/site-packages/playwright/sync_api/_generated.py", line 17636, in select_option
+    self._sync(
+    ~~~~~~~~~~^
+        self._impl_obj.select_option(
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<7 lines>...
+        )
+        ^
+    )
+    ^
+  File "/opt/pyvenv/lib/python3.13/site-packages/playwright/_impl/_sync_base.py", line 115, in _sync
+    return task.result()
+           ~~~~~~~~~~~^^
+  File "/opt/pyvenv/lib/python3.13/site-packages/playwright/_impl/_locator.py", line 597, in select_option
+    return await self._frame.select_option(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<3 lines>...
+    )
+    ^
+  File "/opt/pyvenv/lib/python3.13/site-packages/playwright/_impl/_frame.py", line 781, in select_option
+    return await self._channel.send("selectOption", self._timeout, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/pyvenv/lib/python3.13/site-packages/playwright/_impl/_connection.py", line 69, in send
+    return await self._connection.wrap_api_call(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<3 lines>...
+    )
+    ^
+  File "/opt/pyvenv/lib/python3.13/site-packages/playwright/_impl/_connection.py", line 559, in wrap_api_call
+    raise rewrite_error(error, f"{parsed_st['apiName']}: {error}") from None
+playwright._impl._errors.TimeoutError: Locator.select_option: Timeout 10000ms exceeded.
+Call log:
+  - waiting for get_by_label("Competição", exact=True)
+
+
+----------------------------------------------------------------------
+Ran 1 test in 12.615s
+
+FAILED (errors=1)

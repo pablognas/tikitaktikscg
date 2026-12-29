@@ -1,0 +1,6 @@
+test_extra_time_disabled_or_regulation_winner (test_api.ApiTests.test_extra_time_disabled_or_regulation_winner) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 1.747s
+
+OK

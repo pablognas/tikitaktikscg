@@ -1,6 +1,145 @@
-# Tiki-Taktiks Card Game — Interface / API v0.9.0-dev.12
+# Tiki-Taktiks Card Game — Interface / API v0.10.0-dev.10
 
 **Protótipo de PLAYTEST.** Motor de edição e motor de partidas independentes, coordenados pela API global. Não altera os documentos do projeto nem importa automaticamente regras da gestão de 1872 ou do Futebol XL posicional.
+
+## v0.10.0-dev.10 — Commit 10: consolidação e navegação por edição
+
+**PLAYTEST / candidato à release.** Base exata dev.09 aprovada. Último commit do roadmap; versão estável `0.10.0` só após aprovação explícita. Nenhuma regra esportiva nova, nem importação de dados reais da campanha.
+
+- **Competições → Abrir edições:** lista compacta (ordem natural decrescente do texto da temporada), com situação, total de inscritos e campeão homologado. Criar edição mantém o usuário na lista; selecione a temporada ou **Abrir edição** para entrar.
+- **Página própria:** `#competitions/<competition_id>/<edition_id>`, com classificação, pontos, desempates, homologação, grupos e confrontos apenas daquela edição. **Voltar às edições** retorna à lista. `#competitions/<competition_id>` continua válido como lista; identificador inexistente ou de outra competição não abre dados de uma edição indevida. Excluir edição vazia retorna à lista; edições protegidas mantêm as restrições existentes.
+- Links de inscrições, títulos vinculados e agenda da home dos clubes levam à edição exata; o detalhe de resultado vinculado oferece retorno à edição. Títulos sem edição vinculada continuam levando à competição, quando cadastrada. A lista não consulta classificações de todas as temporadas; somente a página escolhida consulta seu endpoint. A carga global administrativa inicial permanece (não é paginação de banco).
+- API, motor, histórico, perfis, classificação, títulos, retrospectos e persistência mantêm o funcionamento anterior. O formato JSON continua esquema **10**; leitura 1–10, SQLite legado e atual. A API e a exportação identificam a versão `0.10.0-dev.10`.
+- Guia de migração, rollback e limitações: `docs/MIGRACAO_E_RELEASE_V010.md`. Testes e logs: `docs/VALIDACAO_DEV_10.md`, `docs/test-logs/dev10/`.
+
+As seções de versões abaixo são históricas; suas descrições de interface e status podem ter sido substituídas.
+
+## v0.10.0-dev.09 — Commit 09: retrospectos entre clubes
+
+**PLAYTEST / implementação administrativa.** Base exata: dev.08 aprovada. Nenhuma regra esportiva alterada; não há geração de confrontos, dados reais inseridos ou automação econômica. Commit 10 não iniciado. As seções anteriores de versão abaixo são históricas.
+
+### Uso
+
+- **Equipes → Home do clube → Retrospectos entre clubes**: abra o link de um adversário já enfrentado (contagem respeita o filtro da home) ou selecione qualquer outro clube, mesmo sem jogos. O par possui uma única URL canônica `#h2h/<id menor>/<id maior>`. A ordem dos clubes na página é estável por ID, não pelo clube de origem. Ambos os links das homes levam à mesma página. Abra os detalhes de qualquer resultado ou volte às homes pelos nomes dos clubes.
+- Filtros independentes por **Competição**, **Temporada** e **Mando**; as três condições são combinadas por interseção. O mando identifica a equipe efetivamente registrada como mandante (não infere campo neutro). Os filtros da comparação são próprios, inicialmente gerais, lembrados por par durante a sessão da interface. Limpar filtros retorna ao agregado geral. Opções abrangem todo o histórico do par, inclusive combinações vazias.
+- Comparação: J, V/E/D, GP/GC/SG, vitórias nos pênaltis separadas, CA/CV e cobertura, percentual de vitórias, aproveitamento de referência, maior vitória por margem (todos os empates), últimos cinco jogos e invencibilidade atual/máxima quando a ordem é conhecida. O histórico exibe mandante, visitante, placar oficial, disputa de pênaltis e link de detalhes. Partidas sem resultado não contam. Nenhuma estatística é persistida; correção/exclusão é refletida na próxima consulta.
+
+### Critérios e limitações
+
+- Fonte exclusiva: `results`, com cronologia e identificação de competição reaproveitadas de `profiles.Context`. J/V/E/D/GP/GC seguem placar oficial (inclui WO e prorrogação); pênaltis de desempate não acrescentam gols nem convertem empate em vitória de campo. CA/CV usam total conhecido ou mínimo de eventos identificados, com cobertura de jogos conhecidos, como na classificação. Não se infere cartão desconhecido.
+- Competição cadastrada (`id:<ID>`) agrega suas edições; nome histórico (`name:<nome normalizado>`) permanece separado mesmo com nome coincidente; `none` = sem competição identificada. Temporada (`season:<texto>`) usa temporada do resultado, da edição quando disponível ou ano da data civil se não houver temporada. `none` = temporada desconhecida. Filtro de mando por ID exato do mandante. Não inferir neutralidade. Jogos avulsos incluídos no geral.
+- Percentual de vitórias = 100 × V/J; aproveitamento de referência = 100 × (3V+E)/(3J), independente dos pontos específicos das competições; não é pontuação oficial. Sem jogos, ambos são desconhecidos. Maior vitória por margem, inclusive WO oficial identificado.
+- Últimos cinco seguem a convenção da dev.06, do mais antigo ao mais recente, excluindo registros sem ordem; cronologia mista ou ambígua é sinalizada. Invencibilidade conta V/E consecutivos sem D pelo placar oficial, apenas no recorte filtrado, não toda a carreira; retorna `null` sem jogos, sem temporada identificável ou com ordem incompleta/ambígua. Não se deduz série por instante de inserção. As partidas sem ordem ainda contam nos totais.
+
+### API e dados
+
+`GET /head-to-head/{first}/{second}?competition=...&season=...&home_team_id=...` retorna `pair` (IDs ordenados), `teams` (duas perspectivas com totais, cobertura e recordes), `competition_options`, `season_options`, `filters`, `results` (ordem esportiva, mandos, placares e IDs). Inverter os IDs retorna o mesmo JSON. Clubes iguais ou filtros inválidos retornam 422; clube inexistente retorna 404. Nenhuma ação de escrita ou estado secreto do motor é exposto.
+
+O esquema SQLite e o formato JSON **10** não mudaram; apenas a versão da API/exportação passa a dev.09. Encerre dev.08, faça backup do banco (por padrão `data/tiki.sqlite3`, ou `TIKI_DB`), extraia dev.09 separadamente, copie o banco e execute `python main.py`. Para rollback seguro, restaure o backup pré-atualização na dev.08. Sem importação histórica da campanha neste commit. Validação em `docs/VALIDACAO_DEV_09.md`.
+
+## v0.10.0-dev.08 — Commit 08: home dos clubes e dos jogadores
+
+**PLAYTEST / implementação administrativa.** Base exata: dev.07 aprovada. Escopo ampliado expressamente pelo usuário para perfis institucionais editáveis, estatísticas individuais/coletivas por competição e carreira dos jogadores com filtros simultâneos. Não há nova regra esportiva, motor econômico, importação de fatos de Englaland ou página de retrospecto por par (Commit 09).
+
+### Uso
+
+- **Equipes → clique no nome do clube**. O perfil apresenta iniciais, país, cores, estádio e caixa, elenco atual ordenado GOL/DEF/MEI/ATA com atributos, títulos vigentes, participações, agenda pendente, estatísticas coletivas/individuais e histórico. Atalhos para editar perfil, escalação padrão, elenco, competição, jogar/retomar confronto e detalhes do resultado funcionam. Escolha **Editar perfil do clube** para preencher cores (até seis códigos `#RRGGBB`, inclusive por seletor visual), estádio e caixa manual em XL (até duas casas decimais, negativo permitido para registrar estados conhecidos; vazio é desconhecido). Não há movimentação automática de caixa nem vínculo retroativo de estádio a partidas.
+- O filtro **Competição** vale para totais, rankings, títulos vigentes, inscrições, agenda e resultados. Elenco/dados institucionais são atuais, não estatísticas históricas. Uma competição cadastrada usa seu ID e agrega todas as suas edições. Registros históricos sem edição usam o nome livre (sem distinção de caixa/espaços externos), em categoria separada de uma competição cadastrada mesmo se o nome coincidir. Sem nome/vínculo aparece como “Sem competição identificada”, não presumidamente amistoso. Inclui amistosos e resultados avulsos no filtro geral. Alterar filtro não modifica registros.
+- **Jogadores → clique no nome**, ou clique em nome com ID no elenco, ranking ou resultado histórico. Exibe dados atuais, estatísticas da carreira, totais por clube e por competição, registros individuais e nomes históricos. Os filtros **Clube da carreira** e **Competição** são independentes e combinados por interseção. Inclui clubes explicitamente conhecidos por jogos, transferências ou vínculo atual. IDs históricos preservam carreira em transferências/renomeações/exclusão; perfil de jogador excluído com resultados é consultável pelo histórico. Nomes livres não são ligados por similaridade: na home do clube formam grupos textuais sinalizados, não identificação confirmada de um atleta. Homônimos com IDs distintos continuam distintos.
+- **Resultado manual / Corrigir resultado → Participação efetiva e gols sofridos por goleiro (opcionais)**: registre entradas efetivas além dos titulares e atribuições de gols sofridos aos goleiros que atuaram (inclusive 0, se conhecido). Selecione ID ou nome histórico livre. Não presuma entrada de reserva a partir da escalação. Use apenas gols efetivos em campo; não inclua WO administrativo ou disputa de desempate. Listas não informadas são desconhecidas, e listas fornecidas podem ser parciais. O motor preenche estes campos automaticamente ao finalizar, a partir das substituições, goleiros iniciais/recompostos e eventos efetivos de chute/pênalti. As informações ficam no resultado mesmo se a partida do motor for excluída. Edições encerradas conservam bloqueios de correção.
+
+### Políticas estatísticas para playtest
+
+- Coletivas: J/V/E/D, GP/GC/SG e jogos sem sofrer gol oficial seguem `official_score`; WO conta pelo placar oficial, prorrogação integra o placar, desempate por pênaltis permanece separado (empate nas estatísticas). Maior vitória/derrota por margem de gols, com todos os resultados empatados na margem. CA/CV: subtotal conhecido e cobertura de totais; últimos cinco seguem política de cronologia dev.06. Agenda sem resultado não conta; não somar `matches` a `results`.
+- Individuais: uma participação confirmada por jogador/lado/resultado, por titularidade em jogo efetivamente registrado (não inferir para WO sem campo conhecido), entrada explícita, goleiro com atribuição ou gol/gol contra. Amarelo/vermelho/advertência isolados não comprovam entrada (podem ocorrer no banco). Reserva sem confirmação permanece relacionado, não conta em J. V/E/D individuais são os resultados oficiais da equipe nos jogos com participação confirmada. Gols contra não entram na artilharia. Cartões contam eventos por tipo (dois amarelos e vermelho são três eventos); advertência verbal separada. Gols sofridos individuais só por atribuição explícita, com quantidade de jogos de goleiro que possuem dado; sem atribuição, valor desconhecido, não zero. Não inferir goleiro pelo setor da carta nem primeira posição na lista manual. Sem minutos/substituições históricas suficientes, não inventar minutos jogados, assistências, jogos completos sem sofrer gols, etc.
+- Rankings individuais por gols, jogos, cartões somados ou por tipo, gols sofridos, titularidades, entradas, gols contra, advertências, V/E/D. As contagens são conhecidas/mínimas, não necessariamente totais exaustivos; cobertura de listas/eventos aparece na home do clube, e cada registro é consultável. Um ID historicamente atribuído aos dois lados do mesmo resultado anterior não é contado duas vezes: o resultado contraditório é sinalizado e excluído da carreira até correção. Registros novos de participação/goleiro não podem atribuir o mesmo ID aos dois lados.
+- Títulos retirados não são títulos vigentes. Resultado histórico sem edição conta no agregado geral, não se vincula a competição cadastrada automaticamente. Não há geração automática de confronto, titulação, disciplina, finanças ou retrospecto de dois clubes nesta etapa.
+
+### API e persistência
+
+- `GET /teams/{tid}/home?competition=...`: `team`, `roster`, `competition_options`, `collective`, `individuals`, `coverage`, `honours`, `participations`, `upcoming`, `results`. `GET /players/{pid}/home?team_id=...&competition=...`: perfil atual/arquivado, opções, `totals`, `by_club`, `by_competition`, resultados e `conflicting_result_ids`. Omitir filtros = geral; competição `id:<ID>`, `name:<nome normalizado>` ou `none`; filtros indisponíveis retornam 422; ID inexistente, 404. Nenhuma consulta expõe mãos/decks ou escolhas secretas.
+- `POST /teams` e `PATCH /teams/{tid}` aceitam `colors` (lista de até 6 hex RGB distintos), `stadium` (texto ou `null`), `cash_cents` (inteiro estrito em centésimos de XL, ou `null`; valor absoluto até 9.007.199.254.740.991 centésimos, por segurança JS). Omitir campo em PATCH preserva o valor; `[]` limpa cores. Renomeação/edição continuam protegidas em partida ativa.
+- `POST /results` e `PATCH /results/{rid}?confirm=true`: `performance` opcional, com `home`/`away`, cada lado contendo `used` (lista de `{player_id, player_name}` ou null) e `keepers` (lista de `{player_id, player_name, goals_conceded}` ou null). Soma atribuída não excede gols de campo conhecidos. IDs selecionados precisam existir, ou ser snapshots já preservados no registro. `performance=null` significa metadados ausentes/legados: se há partida do motor retida, serão enriquecidos na abertura; para deixar explicitamente desconhecido em jogo já registrado, informe `performance` com listas nulas nos dois lados. Em correção de placar de campo, ajuste as atribuições se necessário. Os placares e eventos oficiais permanecem independentes. No caso de divergência entre correção antiga e log do motor, metadados incompatíveis permanecem desconhecidos.
+- Nenhuma tabela nova: campos opcionais no JSON de `teams` e `results`; `profiles.py` consulta a fonte única. Migração idempotente aplica padrões vazios/desconhecidos aos registros legados e enriquece resultados com motor retido, inclusive de edição encerrada, sem reescrever placar/escalação/eventos/homologação. Se partida já foi removida na versão anterior, não recriar dados perdidos: completar manualmente. Backups JSON esquema **10**, leitura 1–9 e SQLite anteriores. Merge de registro antigo idêntico que omite os novos campos não apaga metadados atuais; divergências explícitas continuam abortando a importação. Preview sem escrita; replace exige confirmação e backup.
+- Atualização: encerre dev.07, faça backup de `data/tiki.sqlite3` (ou `TIKI_DB`), extraia dev.08 separadamente, copie o banco e execute `python main.py`. Para rollback, restaure a cópia pré-migração na dev.07. Veja `docs/VALIDACAO_DEV_08.md`.
+
+## v0.10.0-dev.07 — Commit 07: títulos e encerramento
+
+**PLAYTEST / implementação administrativa.** Base dev.06 aprovada. A classificação continua sendo uma consulta de resultados oficiais; não atribui títulos. Nenhuma regra esportiva substituída.
+
+### Uso e política de correção
+
+- Em **Competições → Abrir edições → Encerrar edição**, escolha o campeão e marque a confirmação. O líder isolado com jogos é sugerido; se não existir ou se escolher outro participante, informe justificativa. Todos os confrontos agendados precisam ter resultado oficial ou estar cancelados; partidas em preparação/andamento impedem homologação. Uma edição sem agenda pode ser encerrada mediante justificativa quando não houver líder isolado com jogos.
+- Na edição encerrada, resultados, agenda, grupos, participantes, temporada e configuração da tabela ficam protegidos. As consultas e súmulas permanecem disponíveis. A exclusão de uma partida encerrada do motor continua preservando o resultado oficial e não altera a homologação. Para corrigir resultados ou regras da edição, use **Reabrir edição**, com confirmação da retirada do título. O registro fica marcado como retirado; não é um título vigente. Reconfirmar reutiliza o mesmo ID e registra a nova homologação (mantém apenas a última homologação, não um diário completo de revisões).
+- Na tela principal de **Competições → Títulos históricos**, registre clube campeão, competição e temporada, com nome livre ou seleção de competição/edição existente, e observações opcionais. Não é preciso recriar uma copa ou partidas antigas. Um título manual não encerra uma edição. Correções/exclusões exigem confirmação. Para um título homologado, reabra antes; se quiser eliminar o registro retirado, exclua-o explicitamente nessa lista.
+- Um título por competição e temporada: ID de competição quando conhecido; se algum registro não tiver ID, nome histórico normalizado (espaços/maiúsculas) e temporada identificam possível coincidência. Na confirmação, o título manual correspondente do mesmo campeão é reutilizado; se divergir, corrija-o primeiro. Não inferimos equivalências entre nomes históricos diferentes ou competições distintas com IDs próprios. A vinculação de um título a uma edição exige que o campeão esteja inscrito nela. Títulos com vínculo impedem exclusão das entidades de que dependem; título retirado deve ser excluído explicitamente antes de remover seu antigo campeão da edição, se necessário.
+
+### API, dados e migração
+
+`GET /honours` (filtros opcionais `team_id`, `edition_id`); `POST /honours` (201); `PATCH /honours/{hid}?confirm=true` (formulário completo); `DELETE /honours/{hid}?confirm=true`. Campos de entrada manual: `team_id`, `competition_id` e `edition_id` opcionais, `competition_name` e `season` obrigatórios se não derivados dos vínculos, `notes` opcional. `POST /editions/{eid}/close` recebe `team_id`, `confirm: true`, `notes` opcional; `POST /editions/{eid}/reopen` recebe `confirm: true`. Status e origem do título: `manual` ou `confirmed`, `withdrawn` (bool), `confirmed_at` e `reopened_at` (UTC); não são editáveis pelos endpoints manuais. Erros de conflito/edição bloqueada retornam 409. Consultar `honours` para saber se uma edição está encerrada: homologação vinculada não retirada. Não há pontuação/título duplicados. Uma nova tabela SQLite `honours` possui FKs e vínculo único por edição. A importação em merge não pode modificar uma edição já encerrada. Restauração completa continua exigindo confirmação e backup prévio.
+
+Encerre dev.06, faça backup de `data/tiki.sqlite3` (ou `TIKI_DB`), extraia dev.07 em pasta separada, copie o banco e execute `python main.py`. A migração cria a tabela vazia sem inventar títulos, com leitura dos esquemas JSON 1–8 e exportação no esquema **9**, além de SQLite anteriores. Para voltar, restaure a cópia pré-migração em dev.06, não abra o banco atualizado na versão antiga. Consulte `docs/VALIDACAO_DEV_07.md`. Sem home de clubes, retrospectos ou economia automática nesta entrega.
+
+## v0.10.0-dev.06 — Commit 06: classificação automática
+
+**PLAYTEST / implementação administrativa.** Base exata: dev.05 aprovada. A classificação deriva exclusivamente de `results`, sem tabela de agregados, sem geração de confrontos e sem mudança no motor. As notas abaixo sobre versões anteriores são históricas.
+
+### Uso
+
+Abra **Competições → Abrir edições**. Cada edição exibe a classificação geral e, quando existirem, as tabelas por grupo e de participantes sem grupo. PTS, J, V, E, D, GP, GC, SG, CA, CV e Últ. 5 incluem todos os resultados oficiais da edição, inclusive confrontos intergrupos. Clubes sem jogos aparecem com totais zero. Mover um clube altera apenas sua posição/grupo de apresentação: os agregados da participação permanecem os mesmos. Registrar, corrigir ou excluir um resultado ou alterar a pontuação recalcula a tabela na próxima atualização da tela. O botão Atualizar refaz a consulta após alterações externas.
+
+Em **Editar edição**, configure pontos por vitória, empate e derrota, e escolha a ordem dos seis critérios opcionais de desempate (sem repetir; espaços vazios ignorados). Pontos são sempre o primeiro critério. Padrão: pontos, vitórias, saldo, gols pró, confronto direto, menos amarelos, menos vermelhos. `tie_breakers=[]` usa apenas pontos. Posições com `=` são empates esportivos não resolvidos (ex.: 1=, 1=, 3); nome/ID serve apenas à apresentação. Nenhum campeão é atribuído automaticamente.
+
+### Interpretações operacionais para validação
+
+- Confronto direto: para cada bloco ainda empatado, usar minitabela de pontos configurados, saldo e gols pró somente se cada par tiver ao menos um jogo e a mesma quantidade de jogos que os demais pares. Caso contrário, ignorar esse critério no bloco e indicar por quê. Aplicar a minitabela uma única vez; não recalculá-la nos subgrupos formados por ela. Os critérios seguintes continuam válidos. Posições de cada grupo usam seus próprios blocos empatados; os totais são exatamente os da edição.
+- CA/CV: somar os totais quando conhecidos, ou o mínimo identificado pelos eventos quando o total for desconhecido. Não contar advertências verbais. `≥n (x/y)` indica subtotal conhecido e cobertura de totais (x jogos com total conhecido em y disputados). Se algum clube de um bloco tem cartões incompletos para aquele tipo, omitir aquele critério no bloco; outros critérios completos ainda podem desempatar. Os dois amarelos e o vermelho efetivamente registrados por expulsão contam como eventos distintos, sem inferir sanções.
+- WO usa o placar oficial; disputa de pênaltis não altera os gols nem o empate de campo; prorrogação integra o placar oficial. Jogos do motor sem resultado oficial, agendados, cancelados, partidas avulsas e outras edições não contam. Resultados oficiais manuais sem confronto, mas com edição, contam. Não somar `matches` a `results`.
+- Últ. 5: usar a chave histórica da dev.04 (temporada e ordem explícita, depois semana, depois data, ID como desempate visual), mostrar do mais antigo ao mais recente. Se todos os campos de ordem do resultado faltarem, usar semana/data do confronto vinculado, se existentes. Jogos totalmente sem ordem não são incluídos no retrospecto; ainda contam nos totais. `*` marca ordem desconhecida, referências mistas ou coincidências ambíguas; não afirmar cronologia exata quando faltam dados. Corrigir a ordem no histórico para sanar a lacuna.
+- Nenhum título, promoção, rebaixamento, suspensão automática, economia ou regra esportiva nova. Todas as competições do módulo continuam em pontos corridos.
+
+### API, backup e migração
+
+`GET /editions/{eid}/standings` devolve `edition_id`, `tie_breakers` (inclui `points`), `result_count`, `general`, `groups` e `ungrouped`. Cada visualização contém `rows` e `skipped_tiebreakers` (critério, clubes, motivo). A linha tem `team_id`, `team_name`, `participation_id`, `group_id`, `position`, `tied`, `points`, `played`, `wins`, `draws`, `losses`, `goals_for`, `goals_against`, `goal_difference`, `yellow_cards`, `red_cards`, `yellow_cards_complete_games`, `red_cards_complete_games`, `last_five` (V/E/D), `last_five_result_ids`, `chronology_unknown_games` e `chronology_incomplete`. É uma consulta de leitura; não retorna estados secretos. ID inexistente: 404.
+
+`POST /editions` e `PATCH /editions/{eid}` aceitam `tie_breakers` (lista ordenada sem repetição, dos valores `wins`, `goal_difference`, `goals_for`, `head_to_head`, `yellow_cards`, `red_cards`). Não inclua `points` na lista enviada. Campo omitido na criação/legado usa o padrão; omitido na edição preserva configuração anterior. Integração com JSON/SQLite imediata.
+
+Encerre dev.05, faça backup de `data/tiki.sqlite3` (ou `TIKI_DB`), extraia dev.06 em pasta separada, copie o banco e execute `python main.py`. Migração idempotente inclui apenas o campo `tie_breakers` nas edições existentes sem configuração; não cria tabelas novas nem persiste estatísticas. Backup JSON esquema **8**, leitura 1–7 e SQLite anteriores. Para rollback, restaure a cópia pré-migração em instalação dev.05; a versão anterior não conhece o novo campo. Não abra o banco atualizado na versão antiga. Consulte `docs/VALIDACAO_DEV_06.md` e `docs/test-logs/dev06/`.
+
+## v0.10.0-dev.05 — Commit 05: integração com o motor de partidas
+
+**PLAYTEST / implementação administrativa.** Base exata: dev.04.1 aprovada. Nenhuma regra esportiva é substituída; motor, editor e exportador de súmula continuam os mesmos. As notas das versões anteriores abaixo são históricas. Não há classificação automática neste commit.
+
+### Jogar e consultar
+
+Em **Competições → edição → Confrontos**, escolha **Jogar** num confronto agendado sem resultado nem partida reservada. Mandante/visitante ficam fixos; escolha o árbitro, posse inicial, calendário de minutos, reservas/substituições e prorrogação/disputa conforme o fluxo existente. Crie a preparação, confira as escalações e inicie. A agenda mostra **Em preparação** ou **Em andamento**, com Preparar/Retomar. O cancelamento da partida libera o confronto para novo jogo, resultado manual, edição ou cancelamento da agenda. Não gera resultado. Nenhum confronto ou partida é criado automaticamente pela administração de competições.
+
+Ao encerrar, a mesma transação registra a atualização do motor, condições físicas (regra anterior) e exatamente um resultado no histórico comum. **Partidas e histórico → Resultados oficiais** reúne manuais e jogadas; a lista do motor é controle/acesso às súmulas, não uma segunda fonte estatística. O resultado contém placares oficial e em campo, regulamentar quando registrado pelo motor, WO, disputa de pênaltis separada, árbitro, gols, amarelos, vermelhos, advertências e escalações iniciais dos dois lados (titulares/reservas), com nomes históricos. Disputas de desempate não criam gols. A data, semana, temporada e nome da competição são obtidos do confronto/edição; avulsas não têm edição inferida, nem data inventada. A origem `played` diferencia a partida do motor do registro `manual`.
+
+### Vincular partidas antigas e corrigir resultados
+
+Partidas encerradas anteriormente são incorporadas automaticamente como resultados avulsos pelo ID da partida, inclusive na migração. A associação a uma edição nunca é deduzida de nomes, datas ou placares. Escolha **Vincular partida encerrada** na agenda e selecione a partida compatível com os mandos. A associação atualiza o mesmo resultado avulso, sem reaplicar condições físicas; repetição idêntica é idempotente. Se o confronto já tiver resultado manual, é necessário confirmar sua substituição integral (inclusive detalhes) pelo registro jogado. Um confronto com resultado jogado preservado não pode ser substituído por outro por essa ação. Não se tenta descobrir duplicidades sem associação: se uma partida antiga também foi digitada como resultado independente, revise e exclua explicitamente a duplicata manual, se for o mesmo jogo.
+
+**Política de integridade:** enquanto a partida do motor reserva o confronto, o cadastro do confronto fica bloqueado para edição/exclusão. A associação é única; resultado manual conflitante é rejeitado. Corrigir resultado oficial exige confirmação e preserva origem, vínculo, clubes e edição do resultado associado ao motor; a correção não reescreve a súmula nem altera desgaste. Excluir uma partida encerrada remove súmula, auditoria e estado do motor, mas mantém o resultado oficial, escalações, gols e cartões, com `match_id=null`. A interface informa isso antes de confirmar. Se também quiser excluir o resultado, faça essa segunda ação explicitamente; a exclusão direta de um resultado ainda associado ao motor é bloqueada. Nenhum efeito físico é revertido.
+
+### API e persistência
+
+| Método | Rota | Comportamento |
+|---|---|---|
+| POST | `/matches` | Campo opcional `fixture_id`; os mandos enviados devem coincidir com os da agenda. Competição vem do cadastro. Sem ID, partida avulsa como antes. |
+| GET | `/matches` e `/matches/{mid}` | Exibe o vínculo `fixture_id` quando existe; estados e privacidade do motor preservados. |
+| PUT | `/matches/{mid}/fixture/{fid}?confirm=false` | Associa partida encerrada avulsa, retornando o resultado histórico; `confirm=true` autoriza substituir resultado manual naquele confronto. |
+| GET | `/results` | Fonte comum de resultados; filtros anteriores preservados. `origin` pode ser `manual` ou `played`; `match_id` opcional. |
+| PATCH / DELETE | `/results/{rid}?confirm=true` | Correções com confirmação; não permite mudar associação/origem, nem excluir resultado associado. |
+| DELETE | `/matches/{mid}?version=N` | Mantém resultado histórico desvinculado, se houver. |
+
+Não há nova tabela. `fixture_id` fica no JSON de `matches`; `match_id` e origem ficam no JSON de `results`. Dois índices únicos parciais protegem uma reserva de confronto e um resultado por partida. `results.fixture_id` continua único e referenciado por FK. A API e a restauração validam referências cruzadas, estados e mandos. O status persistido da agenda permanece `scheduled`/`cancelled`; preparação/andamento/conclusão são derivados da associação e do resultado. A API global controla a transação de finalização; `match_engine.py` não acessa SQLite.
+
+### Migração, backup e rollback
+
+Encerre o servidor da dev.04.1, copie `data/tiki.sqlite3` (ou o banco de `TIKI_DB`), extraia dev.05 em pasta separada, copie o banco e execute `python main.py`. Migração idempotente: cria os índices e deriva um resultado avulso por partida encerrada antiga, com ID determinístico; não toca nos registros manuais nem nos jogos ativos/cancelados, não reaplica condições físicas. Se um legado não tem escalação inicial congelada, permanece desconhecida. Backup JSON passa ao esquema **7**, com leitura dos esquemas 1–6; SQLite antigo e novo são aceitos. A prévia de importação informa `generated_results` (resultados derivados que não estavam no arquivo), sem alterar dados. Backups parciais continuam disponíveis, mas uma associação requer suas dependências: use backup integral para restaurar confrontos, partidas e resultados juntos. Não há tentativa de adivinhar correspondências históricas. Para retornar à dev.04.1, restaure a cópia anterior à migração em instalação separada; preserve também backup dev.05. Não abra um banco dev.05 na versão antiga.
+
+Validação e limitações em `docs/VALIDACAO_DEV_05.md`, logs em `docs/test-logs/dev05/`. O próximo commit é 06 (classificação automática), somente após aprovação do usuário.
 
 ## Instalação (Python 3.10+)
 
@@ -25,10 +164,15 @@ Abra http://127.0.0.1:8000/docs (Swagger: escolha o endpoint, clique em **Try it
 - `tiki/match_engine.py`: máquina de estados da partida, sem acesso direto ao banco ou à API de edição.
 - `tiki/api.py`: fachada HTTP, validação, preparação, controle de versões e transações; comunica os dois motores.
 - `tiki/report.py`: exportação dos eventos da partida em TXT e JSON.
-- `tiki/store.py`: persistência SQLite; `teams`, `players`, `referees`, `transfers`, `matches`. O estado completo das partidas é armazenado em JSON; IDs de equipes/jogadores são estáveis.
+- `tiki/competitions.py`: cadastro de competições, edições, participantes, grupos e confrontos manuais, independente do motor de partidas.
+- `tiki/statistics.py`: classificação geral e por grupo derivada dos resultados oficiais; critérios configuráveis e tratamento de dados incompletos.
+- `tiki/history.py`: fonte comum de resultados oficiais, manuais e jogados; snapshots históricos, associação por ID e validação, coordenados pela API global.
+- `tiki/store.py`: persistência SQLite; `teams`, `players`, `referees`, `transfers`, `matches`, `competitions`, `editions`, `participations`, `competition_groups`, `group_moves`, `fixtures`, `results`. O estado completo das partidas é armazenado em JSON; IDs de equipes/jogadores são estáveis.
 - `tests/test_api.py`: testes integrados executáveis por `python -m unittest discover -s tests -v`.
 
 O banco nasce vazio. Não foram inventados atributos de cartas nem resultados oficiais do cenário.
+
+**Atualização v0.10:** as seções sobre versões anteriores são mantidas como histórico; os backups atuais usam esquema JSON 8, com leitura dos esquemas 1 a 7.
 
 ## Cadastro
 
@@ -477,3 +621,203 @@ Testes: quatro novos da API e um novo de interface (Chromium com ponte para API 
 Na tela **Nova partida**, selecione **Disputa de pênaltis em caso de empate → Sim**. Configure a prorrogação separadamente. Após o empate, use as cartas e mapas para escolher cada cobrador. A disputa aparece como fase própria e não modifica os minutos-base do jogo.
 
 Validação: 65 testes anteriores da API, 4 novos de disputa (vitória antecipada, seleção e exclusões, restauração, morte súbita/ciclo, vitória regulamentar), 8 testes anteriores de interface e 1 novo de interface com Chromium e ponte para a API real. Total: 78 testes em execuções separadas. O teste visual da disputa cobre o formulário, a transição sem prorrogação, paginação, mapas 4 × 6, placar separado e primeira cobrança, em 1366 × 768; a disputa completa e a equalização foram verificadas pela API, não integralmente pelo navegador.
+
+## v0.10.0-dev.01 — Commit 01: cadastro de competições
+
+**PLAYTEST / alteração administrativa.** Base exata: `0.9.0-dev.12`. Implementação do primeiro item do roadmap aceito, sem alteração de regras consolidadas nem do motor de partidas. Todas as competições deste módulo são pontos corridos; nenhuma operação gera confrontos. Não há grupos, confrontos, tabelas, resultados vinculados, títulos ou retrospectos nesta entrega.
+
+### Interface
+
+1. Abra **Competições → + Nova competição** e informe nome e descrição opcional.
+2. Use **Abrir edições → + Nova edição**. Informe temporada/identificador textual e os pontos por vitória, empate e derrota. O padrão editável é 3–1–0.
+3. Na edição, use **Selecionar participantes** e marque as equipes cadastradas. É possível começar sem participantes. Salvar novamente a mesma seleção mantém os IDs. Desmarcar remove explicitamente a participação. Alterar os dados da edição não modifica participantes.
+4. Crie outra edição da mesma competição para outra temporada. A identidade e seleção de cada edição são independentes.
+5. Exclusão exige confirmação na interface: uma edição com participantes não pode ser excluída; uma competição com edições não pode ser excluída. Remova as dependências explicitamente. Não se excluem equipes nem partidas nessas operações.
+
+### API (exemplos fictícios)
+
+| Método e rota | Corpo / retorno |
+|---|---|
+| `GET /competitions` | Lista competições |
+| `POST /competitions` | `{"name":"Liga de teste","description":null}` |
+| `GET /competitions/{cid}` | Competição com lista `editions` |
+| `PATCH /competitions/{cid}` | `{"name":"Novo nome"}` ou descrição |
+| `DELETE /competitions/{cid}` | Bloqueia se houver edições |
+| `GET /editions?competition_id={cid}` | Lista edições; filtro opcional |
+| `POST /editions` | `{"competition_id":"ID","season":"1872","points_win":3,"points_draw":1,"points_loss":0}` |
+| `GET /editions/{eid}` | Edição e `participants` |
+| `PATCH /editions/{eid}` | Alterar `season` e/ou pontos; vínculo com competição imutável |
+| `DELETE /editions/{eid}` | Bloqueia se houver participantes |
+| `GET /participations?edition_id={eid}` | Registros com `id`, `edition_id`, `team_id`; filtro opcional |
+| `PUT /editions/{eid}/participants` | `{"team_ids":["ID_EQUIPE_A","ID_EQUIPE_B"]}`; substitui seleção, preservando IDs mantidos |
+
+Criação retorna 201; consultas/alterações/exclusões, 200. Referência inexistente 404, edição repetida na mesma temporada ou exclusão bloqueada 409, dados inválidos 422. IDs de competição e edição não mudam. Escolhas técnicas: temporada textual não vazia (uma edição por par competição/temporada; comparação exata, após aparar espaços), nome não vazio, descrição opcional, pontos inteiros não negativos (booleanos e decimais rejeitados). Participação possui ID próprio e restrição única `(edition_id, team_id)`; remoção seguida de nova inscrição cria novo ID. Não há estado de encerramento, critérios de desempate nem regras de remoção após resultados (reservados aos próximos commits). A competição textual de partidas antigas e novas permanece como antes; não há FK ou associação automática pelo nome.
+
+### Atualização, backup e rollback
+
+- Com o servidor antigo parado, guarde uma cópia do banco v0.9 (`data/tiki.sqlite3` ou caminho `TIKI_DB`) e do programa antigo. Extraia esta versão em outra pasta; copie o banco para `data/tiki.sqlite3` ou configure `TIKI_DB` para uma cópia. Execute `python main.py`.
+- A abertura cria apenas `competitions`, `editions` e `participations` se ausentes, com FKs e unicidade. A migração é idempotente; mantém o esquema e conteúdo das cinco tabelas anteriores, inclusive estados de partidas ativas. Não popula dados de Englaland. A migração histórica de transferências continua disponível.
+- A exportação administrativa JSON passa a `schema_version: 2`, com as três categorias novas. Exportação SQLite completa inclui as novas tabelas. Escopos JSON adicionais: `competitions`, `editions`, `participations` (importar dependências antes: equipes, competições, edições, participações). A tela **Importar / exportar** lista as categorias e seus totais. Súmulas não mudam.
+- JSON esquema 1 e SQLite das cinco tabelas antigas continuam aceitos. Merge mantém registros novos locais não presentes no backup legado. Replace integral de backup antigo deixa as novas categorias vazias: a tela avisa, exige confirmação e cria backup automático pré-importação. Preview não altera dados; conflitos, duplicidade e referências órfãs abortam toda a transação. Nunca se executa SQL enviado no arquivo.
+- Para voltar à dev.12, use a cópia do banco **anterior à migração** com a versão antiga. Não use um backup administrativo esquema 2 na dev.12, nem suponha que esta entenda as tabelas novas. Exporte os dados da dev.01 antes de voltar; registros criados após a migração não estarão na cópia anterior.
+
+### Testes
+
+`python -m unittest discover -s tests -p 'test_api.py' -v`, `python -m unittest discover -s tests -p 'test_competitions.py' -v`, `node --check web/app.js`; executar também separadamente cada `test_*_ui.py` (Playwright/Chromium opcionais). Resultados e limitações em `docs/VALIDACAO_DEV_01.md`. O roadmap atualizado e o contexto de transição ficam em `docs/transition/`.
+
+
+## v0.10.0-dev.02 — Commit 02: grupos e participantes
+
+**PLAYTEST / alteração administrativa.** Base: `0.10.0-dev.01` aprovada pelo usuário ao solicitar o próximo commit. Grupos são uma organização visual da edição; não alteram regras de partida, identidade do clube ou da participação. Sem confrontos ou classificação automática nesta etapa.
+
+### Uso na interface
+
+1. Abra **Competições → Abrir edições**. Selecione os participantes já cadastrados, como na dev.01.
+2. Na edição, use **+ Novo grupo**. Informe o nome e a ordem visual (inteiro não negativo; ordem menor aparece antes). Não são gerados participantes ou jogos.
+3. Os clubes inscritos começam em **Sem grupo**. Use **Mover [nome do clube]** para selecionar um grupo da mesma edição ou retornar a Sem grupo. Salve. A equipe aparece uma única vez, na nova lista.
+4. **Editar grupo** permite alterar nome e ordem sem mover clubes. Nomes de grupos não podem se repetir na mesma edição, ignorando maiúsculas/minúsculas; edições diferentes são independentes.
+5. Expanda **Histórico de movimentações** para consultar equipe, origem, destino, ordem de registro daquela participação e momento de registro. A primeira alocação também é registrada. Salvar o grupo atual não acrescenta movimento. Grupos renomeados aparecem no histórico pelo nome atual (IDs estáveis). As datas são registros administrativos, não semanas esportivas.
+6. **Excluir grupo** exige confirmação e só funciona se nunca houve movimento para/dele. A seleção de participantes continua editável; desmarcar um clube com histórico de grupo é bloqueado, mesmo depois de retornar a Sem grupo. A edição só pode ser excluída sem grupos e sem participantes. Nenhum histórico é eliminado implicitamente.
+
+### API e modelo
+
+| Método e rota | Corpo / retorno |
+|---|---|
+| `GET /competition_groups?edition_id={eid}` | Grupos; filtro opcional, ordenados por ordem visual, nome e ID |
+| `POST /competition_groups` | `{"edition_id":"ID_EDICAO","name":"Grupo A","visual_order":0}`; retorna 201 |
+| `PATCH /competition_groups/{gid}` | `{"name":"Grupo Final","visual_order":1}`; edição imutável |
+| `DELETE /competition_groups/{gid}` | Exclui grupo sem histórico; dependências geram 409 |
+| `PUT /participations/{pid}/group` | `{"group_id":"ID_GRUPO"}` ou `{"group_id":null}`; retorna participação com ID original e grupo atual |
+| `GET /group_moves?participation_id={pid}&edition_id={eid}` | Histórico, filtros opcionais; ordenado por participação e sequência |
+| `GET /participations?edition_id={eid}` | Acrescenta `group_id` (ID ou null) ao retorno anterior |
+| `GET /editions/{eid}` | Acrescenta `groups` e `group_id` nos participantes; também no retorno de criar/editar edição/selecionar participantes |
+
+IDs inexistentes 404; grupo de outra edição e valores inválidos 422; nomes duplicados e exclusões protegidas 409. A identidade única `(edition_id, team_id)` continua na tabela de participações. Grupo tem ID próprio, edição, nome, `visual_order`. O histórico tem ID, `participation_id`, `from_group_id`, `to_group_id`, `sequence` (1, 2, … para cada participação), `created_at` com fuso horário. O grupo atual é uma projeção da última movimentação, e `null` representa ausência de grupo. É a única fonte de pertencimento, sem coluna redundante que possa divergir. Mover não altera a linha original de participação. Não há campos de pontos acumulados, agenda ou classificação nesta versão; a futura tabela deverá derivar os dados pela identidade estável da participação.
+
+### Atualização e portabilidade
+
+- Pare o servidor dev.01, faça cópia do programa e do banco `data/tiki.sqlite3` (ou `TIKI_DB`), extraia dev.02 em pasta separada e copie o banco anterior. Execute `python main.py`. Não apague a cópia anterior.
+- Migração aditiva e idempotente: `competition_groups` e `group_moves` são criadas se ausentes, com FKs e unicidade. As oito tabelas dev.01 permanecem intactas. As participações antigas aparecem sem grupo; não se inventa alocação nem movimentação retroativa.
+- JSON administrativo esquema **3**; SQLite completo com dez tabelas. Backups JSON 1/2 e SQLite v0.9/dev.01 continuam aceitos. No JSON, `participations` conserva o registro base; consulte `group_moves` para derivar o grupo atual (última sequência). A API de consulta já apresenta `group_id`. Para importar categorias separadamente: `teams`, `competitions`, `editions`, `participations`, `competition_groups`, `group_moves` (ou use backup integral). Importação parcial do histórico exige dependências existentes e cadeia contínua; não cria grupos por inferência.
+- Preview não grava; merge idêntico não duplica; conflito, referência órfã, grupo de edição errada ou sequência descontínua abortam integralmente. Replace de backup antigo elimina grupos e histórico atuais somente após confirmação e backup prévio, conforme procedimento existente. Merge de backup antigo preserva os grupos locais.
+- Rollback para dev.01: restaure a cópia do banco e programa anteriores à migração. Não use backups esquema 3 na versão antiga; guarde também o backup da dev.02 antes de retornar. A cópia antiga não contém as alterações feitas depois da atualização.
+
+### Testes e limites
+
+Execute `python -m unittest discover -s tests -p 'test_groups.py' -v` e `python -m unittest discover -s tests -p 'test_groups_ui.py' -v`, além das suítes anteriores e `node --check web/app.js`. Resultados em `docs/VALIDACAO_DEV_02.md`. Os nomes e dados de teste são sintéticos. Nenhuma regra consolidada foi substituída. O próximo commit (03 — cadastro manual de confrontos) depende da aprovação da dev.02.
+
+## v0.10.0-dev.03 — Commit 03: cadastro manual de confrontos
+
+**PLAYTEST / extensão administrativa.** Base: dev.02 aprovada ao solicitar o próximo commit. Nenhuma regra esportiva é substituída. Nenhuma partida, turno, chave ou calendário é gerado automaticamente. Não há resultado oficial, placar, botão Jogar, vínculo a partida, título ou classificação nesta etapa.
+
+### Uso
+
+1. Abra **Competições → Abrir edições**, escolha a edição e inscreva no mínimo dois clubes. Na seção **Confrontos**, clique **+ Novo confronto**.
+2. Escolha mandante e visitante distintos entre os participantes, independentemente de grupo. Informe, se desejar, rodada (rótulo textual), semana (inteiro positivo), data (civil AAAA-MM-DD), observações e situação. Salve. Pode cadastrar outro confronto com o mesmo par, inclusive com o mesmo mando, sem limite ou geração automática.
+3. Filtre por rodada, clube (qualquer mando) e situação. Os filtros se combinam dentro da edição e permanecem na sessão enquanto válidos. Rodada não preenchida aparece como travessão. A listagem é ordenada por semana conhecida primeiro, depois data conhecida, rótulo e ID, apenas para consulta; não é uma cronologia de resultados oficiais.
+4. Use **Editar confronto** para corrigir mandos, dados de agenda e situação. Cancelado continua cadastrado e pode ser reagendado. Use **Excluir confronto** com confirmação para remover um registro de agenda. Não se altera nenhuma partida do motor.
+5. Trocar o grupo de um inscrito preserva a agenda. A remoção de um participante com confronto (mesmo cancelado) é bloqueada; exclua os confrontos correspondentes primeiro. As proteções anteriores de histórico de grupos continuam válidas.
+
+### API e persistência
+
+| Rota | Operação |
+|---|---|
+| `GET /fixtures?edition_id=ID&team_id=ID&round=R1&status=scheduled` | Listagem, filtros opcionais combináveis |
+| `POST /fixtures` | Criação, retorna 201 e ID próprio |
+| `GET /fixtures/{fid}` | Consulta individual |
+| `PATCH /fixtures/{fid}` | Edição parcial; ID e edição imutáveis |
+| `DELETE /fixtures/{fid}` | Exclui explicitamente registro sem resultado |
+
+Exemplo sintético de corpo de criação:
+
+```json
+{"edition_id":"ID_EDICAO","home_team_id":"ID_A","away_team_id":"ID_B","round":"R1","week":5,"date":null,"notes":null,"status":"scheduled"}
+```
+
+`round`, `week`, `date`, `notes` são opcionais e aceitam null; `status` é `scheduled` (default) ou `cancelled`. Semana: 1 a 2147483647, sem teto esportivo específico imposto; booleanos não são aceitos. Data civil deve ser válida no calendário ISO; para campanhas fictícias use rodada/semana e deixe data nula. Não se exige data para agendar nem se interpreta rodada como geração automática. Não há unicidade por par, rodada ou data; o ID é a identidade. IDs de edição/confronto inexistentes: 404; valores inválidos ou clube fora da edição: 422; remoção de inscrição/edição com dependência: 409. Confrontos permanecem em tabela independente, com FKs compostas para `(edition_id, team_id)` da participação, sem grupo armazenado. Como todos os confrontos da dev.03 não têm resultado, todos podem ser editados ou excluídos; a proteção de resultados será tratada no commit próprio.
+
+### Atualização e backups
+
+Pare a dev.02, preserve o programa e faça cópia de `data/tiki.sqlite3` (ou arquivo indicado por `TIKI_DB`). Extraia a dev.03 em pasta separada, copie o banco e execute `python main.py`. A migração cria apenas `fixtures` e índice; não altera dados existentes. Abra o servidor duas vezes se quiser verificar a idempotência. A agenda começa vazia, sem inferência de partidas antigas.
+
+Backup administrativo JSON esquema **4**, leitura 1–3. SQLite completo passa a onze tabelas. A categoria `fixtures` é exportável isoladamente; para importação parcial, importe primeiro equipes, competições, edições e participações. Grupos não são requisito para confrontos. Preview sem gravação, merge idempotente por ID, conflito/referência inválida abortam tudo. Restore integral legado substitui a agenda por vazio apenas com confirmação e backup prévio; merge legado preserva a agenda local. Para rollback, encerre a dev.03 e restaure o programa e banco pré-migração dev.02; guarde também backup da dev.03, pois registros novos não estarão no banco anterior.
+
+### Testes
+
+Execute `python -m unittest discover -s tests -p 'test_fixtures.py' -v`, `python -m unittest discover -s tests -p 'test_fixtures_ui.py' -v`, suítes anteriores e `node --check web/app.js`. Veja `docs/VALIDACAO_DEV_03.md` e `docs/test-logs/dev03/`. O Commit 04 só começa após aprovação explícita da dev.03.
+
+
+## v0.10.0-dev.04 — Commit 04: histórico esportivo e resultados manuais
+
+Na edição da competição, use **Registrar resultado** na agenda de um confronto agendado. Informe o placar oficial; os clubes e edição já estão vinculados. A linha aparece como Concluído, com placar e detalhes; o filtro de situação inclui Concluído. Para corrigir ou excluir, use as ações próprias e confirme. Ao excluir o resultado, o confronto permanece agendado. Não se cria partida do motor.
+
+Para cadastrar um jogo histórico sem confronto, inclusive amistoso, abra **Partidas e histórico → + Resultado manual**. Selecione clubes existentes e, opcionalmente, uma edição (ambos devem estar inscritos). Nome histórico da competição, temporada, semana, data, ordem esportiva, estádio, árbitro e observações podem ser preenchidos conforme as fontes disponíveis. Não é obrigatório cadastrar árbitros ou atletas fictícios. O histórico manual aparece em painel separado do histórico de partidas do motor. Não recadastre manualmente um jogo já jogado que pretende vincular no Commit 05.
+
+### Gols e sanções individuais
+
+Use **+ Adicionar evento** para registrar cada gol, gol contra, amarelo, vermelho ou advertência verbal. Selecione a equipe que o atleta representava naquele jogo e um jogador cadastrado, ou digite o nome histórico sem vínculo ao cadastro. Minuto (inteiro não negativo) e observações são opcionais. O jogador selecionado preenche o nome, que é preservado como snapshot; a equipe atual não determina a equipe histórica. É possível lançar vários gols e cartões do mesmo atleta. No gol contra, o gol é creditado ao adversário do atleta. Em expulsão por segundo amarelo, registre dois amarelos e um vermelho, em eventos separados. Não há dedução de suspensões nem efeitos físicos.
+
+Os totais por equipe são opcionais, independentes da cobertura dos eventos individuais: vazio/null = desconhecido; zero = ausência confirmada. Se todos os cartões estiverem identificados, o botão **Usar eventos como totais de cartões** preenche os quatro totais. Se só parte dos autores for conhecida, mantenha o total informado pela fonte ou desconhecido. Não há obrigação de que o número de eventos seja igual ao total, mas não pode excedê-lo. Advertências verbais não entram nos cartões. Gols identificados não podem exceder o placar em campo quando conhecido.
+
+Placar oficial, placar em campo (especialmente WO), placar regulamentar e disputa de pênaltis são separados; gols da disputa não integram os eventos de gol da partida. Se não houver WO, o placar em campo, quando fornecido, deve ser igual ao oficial. A disputa exige empate em campo e vencedor. WO pode ter placar em campo desconhecido. Não se presume cronologia ausente: temporada e ordem explícita, semana ou data ordenam os registros; referências diferentes na mesma temporada não são necessariamente comparáveis, use ordem explícita uniforme quando necessário. Temporadas numéricas são ordenadas numericamente; rótulos não numéricos, lexicalmente; faltas de informação aparecem sinalizadas.
+
+### API
+
+`GET /results` (filtros opcionais `edition_id`, `team_id`, `fixture_id`); `GET /results/{rid}`; `POST /results`; `PATCH /results/{rid}?confirm=true`; `DELETE /results/{rid}?confirm=true`. Exemplo fictício, substitua IDs pelos seus:
+
+```json
+{
+  "home_team_id": "ID-A",
+  "away_team_id": "ID-B",
+  "official_score": {"home": 2, "away": 1},
+  "season": "1872",
+  "week": 5,
+  "yellow_cards": {"home": 1, "away": null},
+  "events": [
+    {"side": "home", "type": "goal", "player_name": "Atleta histórico", "minute": 12},
+    {"side": "home", "type": "yellow_card", "player_name": "Atleta histórico", "minute": 40}
+  ]
+}
+```
+
+Campos opcionais: `fixture_id`, `edition_id`, `competition_name`, `season`, `week`, `date`, `sport_order`, `field_score`, `regulation_score`, `shootout_score`, `wo`, `yellow_cards`, `red_cards`, `events`, `stadium`, `referee`, `notes`. O evento admite `player_id`, `minute`, `notes` opcionais; `side`, `type`, `player_name` obrigatórios. Tipos: `goal`, `own_goal`, `yellow_card`, `red_card`, `warning`. `origin` é `manual` e `match_id` permanece null neste commit. Se houver confronto, a edição e os mandos devem coincidir; resultado único por confronto, sem resultado em confronto cancelado. IDs históricos de jogadores são snapshots sem FK ao elenco atual, validados para novas seleções e preservados após exclusão. Não se altera energia, lesão, risco, elenco ou estado de partida. Proteção contra exclusão de confronto/inscrição vinculada e alteração de mando/situação incompatível. Sem classificação, títulos, retrospectos automáticos, vinculação ao motor ou geração de agenda nesta etapa.
+
+### Migração e rollback
+
+Encerre a dev.03, copie o banco (`data/tiki.sqlite3` ou `TIKI_DB`) para um local seguro e mantenha a pasta antiga. Extraia a dev.04 separadamente, copie o banco e execute `python main.py`. Migração aditiva e idempotente: nova tabela `results` e índice, sem inventar resultados. O backup JSON usa esquema **5** (leitura 1–4) e a categoria `results` pode ser exportada isoladamente. O SQLite completo contém doze tabelas. Importe equipes, competições, edições, inscrições e confrontos antes dos resultados, se usar categorias separadas. Merge preserva dados não contidos no backup, preview não grava, conflitos abortam, replace integral exige confirmação e cria backup; restore de legado confirmado esvazia os novos resultados. Rollback para dev.03 exige o banco pré-migração; preserve também uma cópia dev.04 para não perder registros manuais.
+
+Validação: `python -m unittest discover -s tests -v`, `node --check web/app.js`; veja `docs/VALIDACAO_DEV_04.md` e `docs/test-logs/dev04/`. Etapa incremental, não commit Git. Aguardando aprovação para Commit 05.
+
+
+## v0.10.0-dev.04.1 — Complemento do Commit 04: escalações históricas
+
+Em **Partidas e histórico → + Resultado manual**, ou **Competições → Edição → Confrontos → Registrar resultado**, expanda **Escalações históricas (opcionais)**. Há quatro listas independentes: titulares e reservas do mandante e do visitante. Use `+ Adicionar titular` / `+ Adicionar reserva`, selecione um jogador cadastrado (de qualquer equipe atual) ou digite um nome histórico livre, e salve. A ordem de inclusão é mantida. A lista pode ser parcial, sem imposição dos limites da escalação jogável. Marque a lista como informada mesmo se estiver vazia; desmarcá-la mantém a informação desconhecida ao salvar. Consulte a escalação em Gols, cartões e detalhes; use Corrigir resultado para modificar, com a confirmação anterior.
+
+Dados permanecem históricos: nomes e IDs opcionais são snapshots, independentes do elenco atual. Um ID não pode aparecer duas vezes na mesma partida (inclusive em lados diferentes ou titular/reserva); nomes livres repetidos na mesma equipe são rejeitados, sem distinguir caixa. Homônimos com IDs distintos são permitidos. Nome livre e ID não são automaticamente conciliados por texto. A escalação não é inferida pelo elenco atual nem pelos autores dos eventos; um gol/cartão pode ser informado sem conhecer a lista completa. Nenhum efeito físico, escalação padrão, contrato ou suspensão é alterado. Nenhuma formação, posição, substituição ou minuto de participação é inferido.
+
+### API e armazenamento
+
+Os endpoints `/results` e `/results/{rid}` permanecem. Campo opcional `lineups` no objeto resultado (exemplo parcial):
+
+```json
+{
+  "lineups": {
+    "home": {
+      "starters": [{"player_id": "ID-CADASTRADO", "player_name": "Nome histórico"}],
+      "reserves": [{"player_name": "Reserva antigo"}]
+    },
+    "away": {
+      "starters": null,
+      "reserves": []
+    }
+  }
+}
+```
+
+Cada entrada exige `player_name` não vazio; `player_id` é opcional. `null` significa lista desconhecida; `[]` lista explicitamente vazia; lista com nomes pode ser parcial. Não há marcador de completude além da distinção desconhecida/vazia. PATCH sem `lineups` preserva as listas; PATCH com `lineups` substitui o objeto completo, portanto envie as quatro listas que deseja conservar. IDs já presentes no resultado podem continuar mesmo após exclusão do atleta; novas seleções de IDs exigem cadastro existente. Importação aceita snapshots com nomes e IDs históricos, mesmo sem cadastro atual.
+
+### Migração e rollback
+
+Pare o servidor, copie `data/tiki.sqlite3` (ou `TIKI_DB`) antes da atualização, extraia a dev.04.1 em pasta separada e copie o banco. Execute `python main.py`. Nenhuma tabela nova: migração idempotente do JSON de `results`, adicionando `lineups` desconhecidas aos resultados antigos; mantém todos os outros dados. Backup administrativo JSON esquema 6, leitura 1–5; o SQLite tem as mesmas tabelas e a importação usa os mesmos validadores. Exportação parcial de `results` inclui escalações. Restore integral de um backup antigo pode substituir listas já preenchidas por desconhecidas; requer confirmação e backup automático. Para voltar à dev.04 use a cópia pré-migração, não o banco atualizado; preserve separadamente o backup mais recente para evitar perda de escalações.
+
+Testes: `python -m unittest discover -s tests -v`; `node --check web/app.js`. Relatório `docs/VALIDACAO_DEV_04_1.md`, logs `docs/test-logs/dev04_1/`. Complemento administrativo solicitado expressamente; nenhuma regra esportiva substituída. Commit 05 não iniciado, aguardando aprovação desta revisão.

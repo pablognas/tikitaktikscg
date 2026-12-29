@@ -1,0 +1,30 @@
+test_create_edit_participants_and_data_page (test_competitions_ui.CompetitionUiTests.test_create_edit_participants_and_data_page) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 18.913s
+
+OK
+EXIT 0 test_competitions_ui.py
+test_groups_move_rename_order_and_history (test_groups_ui.GroupUiTests.test_groups_move_rename_order_and_history) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 15.459s
+
+OK
+EXIT 0 test_groups_ui.py
+test_attributes_live_preview_and_persistence (test_lineup_ui.LineupUiTests.test_attributes_live_preview_and_persistence) ... ok
+test_dynamic_groups_dropdown_drag_validation_and_cancel (test_lineup_ui.LineupUiTests.test_dynamic_groups_dropdown_drag_validation_and_cancel) ... ok
+test_initial_lineups_in_match_timeline (test_lineup_ui.LineupUiTests.test_initial_lineups_in_match_timeline) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 25.036s
+
+OK
+EXIT 0 test_lineup_ui.py
+test_sidebar_persistence_layout_and_match_selection (test_sidebar_ui.SidebarUiTests.test_sidebar_persistence_layout_and_match_selection) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 12.191s
+
+OK
+EXIT 0 test_sidebar_ui.py

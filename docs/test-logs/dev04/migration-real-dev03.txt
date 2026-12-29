@@ -1,0 +1,4 @@
+Dev.03 SQLite original: duas aberturas, todas as categorias preservadas, results vazio.
+Importação original legacy.json: OK.
+Importação original legacy.sqlite: OK.
+Resultado manual independente, condições físicas intactas, privacidade preservada e partida ativa retomada.

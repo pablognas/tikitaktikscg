@@ -1,0 +1,15 @@
+test_fixture_result_individual_events_and_history (test_history_ui.HistoryUiTests.test_fixture_result_individual_events_and_history) ... FAIL
+
+======================================================================
+FAIL: test_fixture_result_individual_events_and_history (test_history_ui.HistoryUiTests.test_fixture_result_individual_events_and_history)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/tt04/work/tiki_taktiks_api/tests/test_history_ui.py", line 45, in test_fixture_result_individual_events_and_history
+    panel.get_by_label('Filtrar situação').select_option('completed'); self.assertEqual(panel.locator('tbody tr').count(),5) # one fixture + four detail rows
+                                                                       ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 6 != 5
+
+----------------------------------------------------------------------
+Ran 1 test in 2.122s
+
+FAILED (failures=1)

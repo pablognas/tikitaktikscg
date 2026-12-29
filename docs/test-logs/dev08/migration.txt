@@ -1,0 +1,4 @@
+dev.07 real: schema=9; result manual, motor finished with substituted keeper, closed edition, manual title, active linked match.
+direct: original rows preserved, enrichment and closed-edition protection, restart idempotent, real active command successful
+json: original rows preserved, enrichment and closed-edition protection, restart idempotent, real active command successful, preview and repeated legacy merge passed
+sqlite: original rows preserved, enrichment and closed-edition protection, restart idempotent, real active command successful, preview and repeated legacy merge passed

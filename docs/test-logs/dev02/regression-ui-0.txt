@@ -1,0 +1,35 @@
+test_active_keeper_and_penalty_maps (test_active_keeper_ui.ActiveKeeperUiTests.test_active_keeper_and_penalty_maps) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 24.229s
+
+OK
+EXIT 0 test_active_keeper_ui.py
+test_extra_time_form_and_scoreboard (test_extra_time_ui.ExtraTimeUiTests.test_extra_time_form_and_scoreboard) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 15.779s
+
+OK
+EXIT 0 test_extra_time_ui.py
+test_random_kickoff_form_and_report (test_kickoff_ui.KickoffUiTests.test_random_kickoff_form_and_report) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 8.164s
+
+OK
+EXIT 0 test_kickoff_ui.py
+test_shootout_form_and_scoreboard (test_shootout_ui.ShootoutUiTests.test_shootout_form_and_scoreboard) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 10.991s
+
+OK
+EXIT 0 test_shootout_ui.py
+test_viewports_pagination_and_penalty_maps (test_widescreen_ui.WidescreenUiTests.test_viewports_pagination_and_penalty_maps) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 10.426s
+
+OK
+EXIT 0 test_widescreen_ui.py

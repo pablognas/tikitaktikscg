@@ -1,0 +1,7 @@
+Banco sintético gerado pelo código ORIGINAL extraído de dev.04.1 (não por edição do banco da dev.05).
+Original: 1 partida encerrada pelo motor (WO), 1 partida ativa com escolha pendente, 1 resultado manual com escalação, 1 confronto agendado, equipes/atletas/árbitro cadastrados.
+Abertura direta do SQLite: registros originais iguais; exatamente 1 resultado derivado avulso, reabertura idempotente, escolha pendente preservada, comando de retomada aceito.
+Importação JSON integral: registros originais iguais; exatamente 1 resultado derivado avulso, reabertura idempotente, escolha pendente preservada, comando de retomada aceito.
+Importação SQLite integral: registros originais iguais; exatamente 1 resultado derivado avulso, reabertura idempotente, escolha pendente preservada, comando de retomada aceito.
+Verificado: origem played, sem associação inferida à edição/confronto, WO, vermelho visitante, titulares iniciais do mandante, dados do resultado manual e condições dos atletas iguais ao original.
+Nenhum banco de campanha utilizado ou incluído no ZIP.

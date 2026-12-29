@@ -1,0 +1,23 @@
+test_ovr_above_300_create_update_persist_export (test_api.ApiTests.test_ovr_above_300_create_update_persist_export) ... ok
+test_tie_after_legal_rough_keeps_original_possession (test_api.ApiTests.test_tie_after_legal_rough_keeps_original_possession) ... ok
+test_new_flow_import_partial_selection (test_api.ApiTests.test_new_flow_import_partial_selection) ... ok
+test_keeper_outfield_penalty_grid_unmodified (test_api.ApiTests.test_keeper_outfield_penalty_grid_unmodified) ... ok
+test_multiple_penalty_targets_saved (test_api.ApiTests.test_multiple_penalty_targets_saved) ... ok
+test_legacy_active_match_penalty_preserves_old_grid (test_api.ApiTests.test_legacy_active_match_penalty_preserves_old_grid) ... ok
+test_partial_import_idempotent_and_conflict_rollback (test_api.ApiTests.test_partial_import_idempotent_and_conflict_rollback) ... ok
+test_direct_red_wo (test_api.ApiTests.test_direct_red_wo) ... ok
+test_invalid_and_transfer (test_api.ApiTests.test_invalid_and_transfer) ... ok
+test_delete_blocked_during_active_match_then_allowed_after_cancel (test_api.ApiTests.test_delete_blocked_during_active_match_then_allowed_after_cancel) ... ok
+test_delete_finished_match_preserves_other_records (test_api.ApiTests.test_delete_finished_match_preserves_other_records) ... ok
+test_players_position_order_in_all_listings (test_api.ApiTests.test_players_position_order_in_all_listings) ... ok
+test_report_lineups_before_start_and_cancelled_before_start (test_api.ApiTests.test_report_lineups_before_start_and_cancelled_before_start) ... ok
+test_kickoff_import_draft_and_started_json_sqlite (test_api.ApiTests.test_kickoff_import_draft_and_started_json_sqlite) ... ok
+test_keeper_can_take_penalty_without_joining_hand (test_api.ApiTests.test_keeper_can_take_penalty_without_joining_hand) ... ok
+test_keeper_expulsion_wo_below_seven (test_api.ApiTests.test_keeper_expulsion_wo_below_seven) ... ok
+test_extra_time_goal_does_not_end_early (test_api.ApiTests.test_extra_time_goal_does_not_end_early) ... ok
+test_shootout_not_used_when_winner_exists (test_api.ApiTests.test_shootout_not_used_when_winner_exists) ... ok
+
+----------------------------------------------------------------------
+Ran 18 tests in 75.741s
+
+OK

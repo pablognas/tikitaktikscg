@@ -1,0 +1,11 @@
+test_fixture_unique_protection_and_correction (test_history.HistoryTests.test_fixture_unique_protection_and_correction) ... ok
+test_historical_details_transfer_delete_and_no_physical_effect (test_history.HistoryTests.test_historical_details_transfer_delete_and_no_physical_effect) ... ok
+test_import_export_and_rollback (test_history.HistoryTests.test_import_export_and_rollback) ... ok
+test_legacy_schema4_restore_and_migration (test_history.HistoryTests.test_legacy_schema4_restore_and_migration) ... ok
+test_partial_unknown_and_chronology (test_history.HistoryTests.test_partial_unknown_and_chronology) ... ok
+test_validation_and_wo_shootout (test_history.HistoryTests.test_validation_and_wo_shootout) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 4.140s
+
+OK

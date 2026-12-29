@@ -1,0 +1,10 @@
+test_cancel_releases_fixture_and_manual_conflict (test_match_integration.IntegrationTests.test_cancel_releases_fixture_and_manual_conflict) ... ok
+test_extra_time_shootout_and_import_conflicts (test_match_integration.IntegrationTests.test_extra_time_shootout_and_import_conflicts) ... ok
+test_linked_game_snapshot_and_atomic_final_command (test_match_integration.IntegrationTests.test_linked_game_snapshot_and_atomic_final_command) ... ok
+test_wo_cards_and_legacy_snapshot_without_replaying (test_match_integration.IntegrationTests.test_wo_cards_and_legacy_snapshot_without_replaying) ... ok
+test_yellow_and_penalty_goal_individual_snapshots (test_match_integration.IntegrationTests.test_yellow_and_penalty_goal_individual_snapshots) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 8.357s
+
+OK

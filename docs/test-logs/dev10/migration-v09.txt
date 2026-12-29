@@ -1,0 +1,5 @@
+Base original v0.9.0-dev.12: schema 1, 2 clubes, atletas, partida concluída e partida ativa.
+direct: dados legados preservados, resultado avulso único, sem competição inferida, reabertura idempotente e retomada por comando real.
+json: dados legados preservados, resultado avulso único, sem competição inferida, reabertura idempotente e retomada por comando real.
+sqlite: dados legados preservados, resultado avulso único, sem competição inferida, reabertura idempotente e retomada por comando real.
+Cenário integrado: duas edições, mudança de grupo sem perda, resultados manuais e motor, título homologado, home, carreira, retrospecto e round-trip JSON/SQLite preservados.

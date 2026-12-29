@@ -1,0 +1,6 @@
+Reabertura 1 preservou todos os registros; agenda vazia.
+Reabertura 2 preservou todos os registros; agenda vazia.
+Importação json dev.02 preservou todos os registros.
+Importação sqlite dev.02 preservou todos os registros.
+Partida ativa retomada, privacidade preservada, confronto administrativo independente.
+OK

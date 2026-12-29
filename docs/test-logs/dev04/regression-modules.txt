@@ -1,0 +1,42 @@
+test_crud_two_editions_and_stable_participation (test_competitions.CompetitionTests.test_crud_two_editions_and_stable_participation) ... ok
+test_delete_dependency_protection (test_competitions.CompetitionTests.test_delete_dependency_protection) ... ok
+test_legacy_migration_and_import_active_game (test_competitions.CompetitionTests.test_legacy_migration_and_import_active_game) ... ok
+test_partial_orphans_conflicts_and_invalid_schema (test_competitions.CompetitionTests.test_partial_orphans_conflicts_and_invalid_schema) ... ok
+test_roundtrip_json_sqlite_and_merge_preview (test_competitions.CompetitionTests.test_roundtrip_json_sqlite_and_merge_preview) ... ok
+test_validation_and_atomic_participants (test_competitions.CompetitionTests.test_validation_and_atomic_participants) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 1.744s
+
+OK
+test_dev01_migration_and_backups (test_groups.GroupTests.test_dev01_migration_and_backups) ... ok
+test_invalid_group_move_and_deletion_protection (test_groups.GroupTests.test_invalid_group_move_and_deletion_protection) ... ok
+test_invalid_history_rollback (test_groups.GroupTests.test_invalid_history_rollback) ... ok
+test_manual_distribution_identity_and_order (test_groups.GroupTests.test_manual_distribution_identity_and_order) ... ok
+test_roundtrip_and_partial_exports (test_groups.GroupTests.test_roundtrip_and_partial_exports) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 1.261s
+
+OK
+test_backup_roundtrip_partial_conflict (test_fixtures.FixtureTests.test_backup_roundtrip_partial_conflict) ... ok
+test_dev02_backup_and_migration (test_fixtures.FixtureTests.test_dev02_backup_and_migration) ... ok
+test_edit_filter_cancel_delete (test_fixtures.FixtureTests.test_edit_filter_cancel_delete) ... ok
+test_invalid_and_dependency_rollback (test_fixtures.FixtureTests.test_invalid_and_dependency_rollback) ... ok
+test_same_intergroup_repeated_pair_and_move (test_fixtures.FixtureTests.test_same_intergroup_repeated_pair_and_move) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 1.173s
+
+OK
+test_fixture_unique_protection_and_correction (test_history.HistoryTests.test_fixture_unique_protection_and_correction) ... ok
+test_historical_details_transfer_delete_and_no_physical_effect (test_history.HistoryTests.test_historical_details_transfer_delete_and_no_physical_effect) ... ok
+test_import_export_and_rollback (test_history.HistoryTests.test_import_export_and_rollback) ... ok
+test_legacy_schema4_restore_and_migration (test_history.HistoryTests.test_legacy_schema4_restore_and_migration) ... ok
+test_partial_unknown_and_chronology (test_history.HistoryTests.test_partial_unknown_and_chronology) ... ok
+test_validation_and_wo_shootout (test_history.HistoryTests.test_validation_and_wo_shootout) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 1.197s
+
+OK

@@ -1,0 +1,4 @@
+Banco criado pela dev.04 original: migração em duas aberturas preservou todas as categorias, com escalações inicialmente desconhecidas.
+Importação original json: OK
+Importação original sqlite: OK
+Escalação manual corrigida sem alterar jogadores, eventos ou partida ativa; partida retomada por comando real.

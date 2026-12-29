@@ -1,0 +1,3 @@
+direct : preserved all records, empty honours, idempotent reopen, active fixture blocks closure, resumed real command
+json : preserved all records, empty honours, idempotent reopen, active fixture blocks closure, resumed real command
+sqlite : preserved all records, empty honours, idempotent reopen, active fixture blocks closure, resumed real command

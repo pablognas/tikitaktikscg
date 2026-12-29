@@ -1,4 +1,87 @@
-# Changelog — desenvolvimento v0.9
+# Changelog — desenvolvimento v0.10
+
+## v0.10.0-dev.10 — refactor/competition-release
+
+- Lista compacta de edições com temporada, status, inscritos e campeão; seleção abre rota exclusiva, com retorno à lista. Ordem natural decrescente das temporadas. Atalhos de clubes e resultados vinculados levam à edição específica.
+- Sem novas tabelas ou campos, esquema 10 preservado. API e exportação atualizadas apenas quanto à versão. Nenhum dado real de Englaland inserido.
+- Consolidação: migração de bancos sintéticos produzidos pelos ZIPs originais dev.12 (v0.9) e dev.09 (v0.10), abertura direta, JSON/SQLite, retomada, cenário integrado de múltiplas temporadas, round-trip. Guia de migração/rollback e limitações.
+- Testes de navegador anteriores adaptados somente à nova rota; teste adicional para isolamento, chamadas de classificação, retorno, edição, exclusão, proteção, rota inválida e atalhos. Relatório `docs/VALIDACAO_DEV_10.md`. Aguardando aprovação antes de publicar `0.10.0`.
+
+## v0.10.0-dev.09 — feat/head-to-head
+
+- Página canônica por par de clubes, acessível pelas duas homes; seletor inclui adversários sem histórico.
+- Filtros simultâneos de competição, temporada e mando; tabela comparativa, vitórias/empates/derrotas, gols, cartões com cobertura, vitórias na disputa separadas, aproveitamento de referência 3–1–0, maiores vitórias, últimos cinco e invencibilidade quando cronologia confiável.
+- `head_to_head.py` e rota read-only `GET /head-to-head/{first}/{second}`; usa histórico oficial e funções existentes, sem agregados persistidos nem nova tabela. Sem alteração do esquema JSON 10.
+- Testes de API e navegador, regressão e verificação de compatibilidade documentados em `docs/VALIDACAO_DEV_09.md`; aguardando playtest. Commit 10 não iniciado.
+
+## v0.10.0-dev.08 — feat/club-home
+
+- Home de clubes por link na listagem; perfil editável com cores, estádio e caixa manual em centésimos de XL. Elenco atual, títulos, inscrições, agenda, histórico e indicadores coletivos/individuais por competição.
+- Home de jogadores por ID, incluindo perfil histórico após exclusão quando há resultado; carreira filtrável simultaneamente por clube/competição, totais e registros por clube/competição. Sem vínculo automático de nomes livres.
+- Resultados manuais aceitam entradas confirmadas e gols sofridos por goleiro; finalização captura metadados a partir do motor sem mudar o motor. Preserva dados quando excluir partida, distingue reservas relacionados de participantes efetivos, WO e disputa separados de atribuição individual.
+- `profiles.py`, endpoints read-only `/teams/{tid}/home`, `/players/{pid}/home`; campos novos opcionais em `teams`/`results`, migração idempotente, backups JSON esquema 10 (1–9 legados aceitos), SQLite e merge sem perda de campos novos omitidos por exportação antiga.
+- Sete testes novos (seis API, um navegador); regressão e migração real sintética documentadas em `docs/VALIDACAO_DEV_08.md`. Sem página de confronto direto ou automação econômica; aguardando playtest.
+
+## v0.10.0-dev.07 — feat/club-honours
+
+- Homologação explícita de campeão, sugestão pela tabela e justificativa quando não houver líder isolado com jogos ou houver escolha diferente; bloqueio de confrontos pendentes.
+- Títulos históricos com nome livre ou vínculos, edição/correção confirmada, deduplicação, reabertura com retirada de homologação e reutilização do ID na reconfirmação.
+- Proteção de resultados, agenda, participantes, grupos e regras de edições encerradas; validação também na importação. Nova tabela `honours`, JSON esquema 9 e leitura 1–8.
+- Interface em Competições; exportação parcial e backups completos. Sem mudanças no motor ou Commit 08. 126 testes aprovados (120 anteriores + 6 novos); validação em `docs/VALIDACAO_DEV_07.md`.
+
+## v0.10.0-dev.06 — feat/competition-standings
+
+- Classificação automática geral, por grupo e sem grupo: PTS/J/V/E/D/GP/GC/SG/CA/CV/Últ.5, inclusive clubes sem jogos; agregados únicos por participação.
+- Fonte exclusiva de resultados oficiais; correções/exclusões e mudança de pontos recalculam sem deltas. WO oficial, disputa separada; movimentação de grupo não apaga dados.
+- Critérios configuráveis de desempate; confronto direto por minitabela com cobertura balanceada, cartões incompletos sinalizados e empates esportivos preservados. Retrospecto cronológico com indicação de lacunas.
+- Nova rota `GET /editions/{eid}/standings`; migração aditiva do JSON de edições, backup JSON esquema 8 (leitura 1–7). Sem novas tabelas, sem alteração no motor.
+- Validação em `docs/VALIDACAO_DEV_06.md`. Entrega para playtest, sem Commit 07.
+
+## v0.10.0-dev.05 — feat/competition-match-integration
+
+- Jogar confronto por ID, mandos fixos, preparação/retomada pelo fluxo existente e cancelamento que libera a agenda.
+- Histórico único de resultados manuais e jogados: snapshots de placares, gols, cartões, advertências, árbitro e escalações iniciais; finalização e efeitos físicos na mesma transação. WO e disputa separados.
+- Partidas encerradas antigas/avulsas incorporadas com IDs estáveis, vinculação explícita sem reaplicar desgaste, proteção contra conflito e substituição manual somente com confirmação. Excluir motor preserva resultado desvinculado; correções administrativas confirmadas.
+- Índices únicos e validação cruzada, migração aditiva, JSON esquema 7 (leitura 1–6), restauração SQLite e prévia de resultados derivados.
+- 114 testes aprovados (108 anteriores + 6 novos), validação em `docs/VALIDACAO_DEV_05.md`; entrega para playtest, sem Commit 06.
+
+## v0.10.0-dev.04.1 — complemento de feat/historical-results
+
+- Escalações históricas opcionais por mandante/visitante, titulares/reservas, com nomes livres ou IDs opcionais de jogadores cadastrados; preservação de snapshots, listas parciais, distinção entre desconhecido e vazio, validação de duplicidades.
+- Inclusão, consulta e correção no formulário/histórico de resultados existentes, sem alterar elencos ou condições físicas; eventos continuam independentes das listas.
+- Migração do JSON de resultados sem nova tabela; backup JSON esquema 6 com leitura 1–5 e SQLite compatível. Rollback por backup pré-migração.
+- 108 testes aprovados (104 anteriores + 4 novos) e relatório `docs/VALIDACAO_DEV_04_1.md`; aguarda aprovação, sem início do Commit 05.
+
+## v0.10.0-dev.04 — feat/historical-results
+
+- Resultados manuais independentes do motor, vinculados a confronto/edição ou avulsos, incluindo amistosos; placar oficial, campo, regulamentar, disputa e WO separados. Correção e exclusão com confirmação e proteção de dependências.
+- Gols, gols contra, amarelos, vermelhos e advertências por atleta, equipe histórica, minuto opcional, nome preservado e observações; seleção de cadastro ou nome livre. Totais de cartões opcionais, sem confundir desconhecido com zero; contagem explícita a partir de eventos completos.
+- Histórico manual na tela Partidas e histórico e placar/estado concluído na agenda. Sem efeitos físicos, suspensões automáticas ou integração com o motor.
+- Tabela `results`, migração aditiva, JSON esquema 5 e leitura dos esquemas 1–4, SQLite legado, exportação parcial, rollback e validação de referências.
+- 104 testes aprovados (97 anteriores + 7 novos), com logs e relatório `docs/VALIDACAO_DEV_04.md`. Entrega para playtest, aguardando aprovação.
+
+## v0.10.0-dev.03 — feat/manual-fixtures
+
+- Cadastro manual de confrontos por edição, inclusive intergrupos e pares repetidos; rodada, semana, data, observações e situação opcionais/configuráveis conforme modelo.
+- Consulta, filtros, edição de mando, cancelamento/reagendamento e exclusão explícita. Proteção de inscrições vinculadas; nenhuma criação automática de partida ou agenda.
+- Tabela `fixtures` com chaves estrangeiras compostas para participantes da mesma edição; backup JSON esquema 4, leitura dos esquemas 1–3 e SQLite anteriores.
+- Interface e testes específicos; documentação de validação em `docs/VALIDACAO_DEV_03.md`. Entrega para playtest, aguardando aprovação.
+
+## v0.10.0-dev.02 — feat/competition-groups
+
+- Grupos por edição, nomes únicos sem distinção de caixa, ordem visual editável, inscrições inicialmente sem grupo e movimentação manual preservando ID de participação.
+- Histórico persistido de origem/destino, sequência e momento do registro; grupo atual derivado da última movimentação. Sem alteração de pontuação, partidas, regras do motor ou geração de confrontos.
+- Exclusão bloqueada para grupos/participações com histórico; edição protegida se houver grupos.
+- Duas novas tabelas SQLite aditivas, JSON esquema 3, leitura dos esquemas 1/2 e SQLite legados, validação de cadeia de movimentos, backup e rollback.
+- Interface de grupos e histórico, exportação e importação das categorias novas. Testes e validação em `docs/VALIDACAO_DEV_02.md`. Entrega para playtest, aguardando aprovação.
+
+## v0.10.0-dev.01 — feat/competition-editor
+
+- Cadastro de competições reutilizáveis e edições por temporada, com configuração inteira não negativa de pontos (default 3–1–0).
+- Participantes vinculados a equipes existentes; seleção manual, identidade estável por edição/equipe e proteção de dependências em exclusões.
+- Novas tabelas SQLite aditivas; exportação administrativa JSON esquema 2 e SQLite, importação completa e parcial com leitura de backups legados. Merge preserva registros não presentes; replace integral exige confirmação e backup prévio.
+- Tela Competições e categorias de dados integradas ao menu existente. Nenhuma geração de partidas, grupos, classificação ou associação histórica por nome.
+- Regressão e validação específicas registradas em `docs/VALIDACAO_DEV_01.md`. Entrega para playtest, aguardando aprovação.
 
 ## v0.9.0-dev.12 — feat/penalty-shootout
 

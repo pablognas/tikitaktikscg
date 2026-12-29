@@ -1,0 +1,4 @@
+Banco sintético criado pela dev.05 original: 1 resultado, 1 jogo ativo, 2 participantes e 1 grupo.
+direct: registros iguais (exceto critérios default), reabertura idempotente, tabela correta, partida retomada.
+json: registros iguais (exceto critérios default), reabertura idempotente, tabela correta, partida retomada.
+sqlite: registros iguais (exceto critérios default), reabertura idempotente, tabela correta, partida retomada.

@@ -1,0 +1,21 @@
+test_cancel_releases_fixture_and_manual_conflict (test_match_integration.IntegrationTests.test_cancel_releases_fixture_and_manual_conflict) ... ok
+test_extra_time_shootout_and_import_conflicts (test_match_integration.IntegrationTests.test_extra_time_shootout_and_import_conflicts) ... ok
+test_linked_game_snapshot_and_atomic_final_command (test_match_integration.IntegrationTests.test_linked_game_snapshot_and_atomic_final_command) ... FAIL
+test_wo_cards_and_legacy_snapshot_without_replaying (test_match_integration.IntegrationTests.test_wo_cards_and_legacy_snapshot_without_replaying) ... ok
+
+======================================================================
+FAIL: test_linked_game_snapshot_and_atomic_final_command (test_match_integration.IntegrationTests.test_linked_game_snapshot_and_atomic_final_command)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/tt05/work/tiki_taktiks_api/tests/test_match_integration.py", line 67, in test_linked_game_snapshot_and_atomic_final_command
+    self.assert_roundtrip(m)
+    ~~~~~~~~~~~~~~~~~~~~~^^^
+  File "/tmp/tt05/work/tiki_taktiks_api/tests/test_match_integration.py", line 40, in assert_roundtrip
+    old=d.get('/data/export').json()['data']; r=d.post('/data/import',content=raw); self.assertEqual(r.status_code,200,r.text); self.assertEqual(d.get('/data/export').json()['data'],old)
+                                                                                    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 409 != 200 : {"detail":"Conflito em players: ID 182fb6a783fe45d28f77e376c9466870. Nenhum dado foi importado."}
+
+----------------------------------------------------------------------
+Ran 4 tests in 5.643s
+
+FAILED (failures=1)

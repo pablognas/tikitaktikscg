@@ -1,0 +1,22 @@
+test_tie_legal_rough_recovers_possession_after_restore (test_api.ApiTests.test_tie_legal_rough_recovers_possession_after_restore) ... ok
+test_new_flow_order_visibility_and_keeper (test_api.ApiTests.test_new_flow_order_visibility_and_keeper) ... ok
+test_keeper_outfield_default_and_preparation (test_api.ApiTests.test_keeper_outfield_default_and_preparation) ... ok
+test_penalty_preview_private_pool_and_reorganization (test_api.ApiTests.test_penalty_preview_private_pool_and_reorganization) ... ok
+test_invalid_penalty_map (test_api.ApiTests.test_invalid_penalty_map) ... ok
+test_data_export_and_restore (test_api.ApiTests.test_data_export_and_restore) ... ok
+test_import_transfer_and_finished_match (test_api.ApiTests.test_import_transfer_and_finished_match) ... ok
+test_legacy_report_and_pregame_filter (test_api.ApiTests.test_legacy_report_and_pregame_filter) ... ok
+test_delete_updates_default_and_draft_lineups (test_api.ApiTests.test_delete_updates_default_and_draft_lineups) ... ok
+test_delete_migrates_legacy_transfer_table_without_losing_records (test_api.ApiTests.test_delete_migrates_legacy_transfer_table_without_losing_records) ... ok
+test_delete_match_requires_current_version_and_existing_id (test_api.ApiTests.test_delete_match_requires_current_version_and_existing_id) ... ok
+test_order_is_read_only_and_preserves_lineup_and_match_state (test_api.ApiTests.test_order_is_read_only_and_preserves_lineup_and_match_state) ... ok
+test_random_kickoff_once_both_outcomes_and_second_half (test_api.ApiTests.test_random_kickoff_once_both_outcomes_and_second_half) ... ok
+test_active_keepers_duel_wear_and_defense (test_api.ApiTests.test_active_keepers_duel_wear_and_defense) ... ok
+test_keeper_expulsion_reassignment_and_restore (test_api.ApiTests.test_keeper_expulsion_reassignment_and_restore) ... ok
+test_extra_time_disabled_or_regulation_winner (test_api.ApiTests.test_extra_time_disabled_or_regulation_winner) ... ok
+test_shootout_extra_equalization_and_resume (test_api.ApiTests.test_shootout_extra_equalization_and_resume) ... ok
+
+----------------------------------------------------------------------
+Ran 17 tests in 90.925s
+
+OK

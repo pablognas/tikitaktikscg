@@ -1,0 +1,11 @@
+test_motor_substitution_keeper_snapshot_survives_deletion (test_profiles.ProfileMotorTests.test_motor_substitution_keeper_snapshot_survives_deletion) ... ok
+test_collective_filter_titles_fixtures_records_and_recalculation (test_profiles.ProfileTests.test_collective_filter_titles_fixtures_records_and_recalculation) ... ok
+test_individual_career_transfers_filters_and_deleted_ids (test_profiles.ProfileTests.test_individual_career_transfers_filters_and_deleted_ids) ... ok
+test_performance_validation_and_backup_roundtrip (test_profiles.ProfileTests.test_performance_validation_and_backup_roundtrip) ... ok
+test_profile_defaults_strict_edit_and_empty_views (test_profiles.ProfileTests.test_profile_defaults_strict_edit_and_empty_views) ... ok
+test_wo_no_field_and_conflicting_legacy_reference (test_profiles.ProfileTests.test_wo_no_field_and_conflicting_legacy_reference) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 9.363s
+
+OK
