@@ -9,6 +9,7 @@ class Model(BaseModel):
     model_config=ConfigDict(extra='forbid', str_strip_whitespace=True)
 class Referee(Model):
     name: str=Field(min_length=1)
+    nationality: str|None=Field(default=None,min_length=1)
     red: StrictInt=Field(ge=0,le=12)
     yellow: StrictInt=Field(ge=0,le=12)
     foul: StrictInt=Field(ge=0,le=12)
@@ -26,6 +27,34 @@ def update_referee(db,rid,patch):
     require('id' not in patch,'ID do árbitro não pode ser alterado.')
     r=Referee.model_validate({**{k:v for k,v in r.items() if k!='id'},**patch}).model_dump(mode='json'); r['id']=rid
     db.execute('UPDATE referees SET data=? WHERE id=?',(dump(r),rid)); return r
+
+class Coach(Model):
+    name: str=Field(min_length=1)
+    nationality: str=Field(min_length=1)
+    favorite_formation: str=Field(min_length=1)
+    morale: StrictInt
+    team_id: str|None=None
+
+def save_coach(db, body, cid=None):
+    coach=body.model_dump(mode='json')
+    if coach['team_id'] is not None: one(db,'teams',coach['team_id'])
+    if cid is None:
+        coach['id']=uuid4().hex
+        db.execute('INSERT INTO coaches VALUES(?,?,?)',(coach['id'],coach['team_id'],dump(coach)))
+    else:
+        one(db,'coaches',cid); coach['id']=cid
+        db.execute('UPDATE coaches SET team_id=?,data=? WHERE id=?',(coach['team_id'],dump(coach),cid))
+    return coach
+
+def update_coach(db,cid,patch):
+    old=one(db,'coaches',cid)
+    require('id' not in patch,'ID do treinador não pode ser alterado.')
+    return save_coach(db,Coach.model_validate({**{k:v for k,v in old.items() if k!='id'},**patch}),cid)
+
+def delete_coach(db,cid):
+    one(db,'coaches',cid)
+    db.execute('DELETE FROM coaches WHERE id=?',(cid,))
+    return {'deleted':cid}
 
 class Condition(Model):
     energy: StrictInt=Field(ge=0); injury: StrictInt=Field(ge=0); risk: StrictInt=Field(ge=0,le=8)
@@ -67,6 +96,7 @@ class Player(Model):
     position: Literal['GOL','DEF','MEI','ATA']
     atk: StrictInt=Field(ge=0); ctrl: StrictInt=Field(ge=0); defense: StrictInt=Field(ge=0)
     ovr: StrictInt|None=Field(default=None,ge=0)
+    contract_weeks: StrictInt|None=Field(default=None,ge=0)
     nationality: str|None=None; printed_club: str|None=None; printed_country: str|None=None; card_ref: str|None=None
     penalty_shot: list[tuple[StrictInt,StrictInt]]|tuple[StrictInt,StrictInt]|None=None
     penalty_cover: list[tuple[StrictInt,StrictInt]]|None=None
@@ -92,6 +122,7 @@ class Transfer(Model):
     to_team_id: str|None
     reason: str=Field(min_length=1)
     reference: str|None=None
+    contract_weeks: StrictInt|None=Field(default=None,ge=0)
     # Administrativo: não calcula nem aprova contrato/compensação.
 
 def active_team(db,tid):
@@ -109,8 +140,13 @@ def player_sort_key(player):
     alphabetical = ''.join(c for c in normalize('NFD', name) if not combining(c))
     return (POSITION_ORDER.get(player.get('position'), len(POSITION_ORDER)), alphabetical, name, player['id'])
 
-def sorted_players(players):
-    return sorted(players, key=player_sort_key)
+def sorted_players(players, sort_by=None, group_position=True):
+    def key(p):
+        pos,*name=player_sort_key(p)
+        value=p.get(sort_by) if sort_by else None
+        attribute=(value is None,-value if value is not None else 0) if sort_by else ()
+        return ((pos,) if group_position else ()) + attribute + tuple(name)
+    return sorted(players,key=key)
 
 def roster(db,tid):
     one(db,'teams',tid)
@@ -152,6 +188,7 @@ def transfer(db,pid,body):
     p=one(db,'players',pid); src=p['team_id']; dest=body.to_team_id
     require(src!=dest,'Origem e destino iguais.'); unlocked(db,src,dest)
     if dest is not None: one(db,'teams',dest)
+    else: require(body.contract_weeks is None,'Agente livre não recebe novo contrato na transferência.')
     invalidated=False
     if src is not None:
         t=one(db,'teams',src); ls=t['default_lineup']
@@ -159,7 +196,7 @@ def transfer(db,pid,body):
             if pid in ls['reserves']: ls['reserves'].remove(pid)
             else: t['default_lineup']=None; invalidated=True
             db.execute('UPDATE teams SET data=? WHERE id=?',(dump(t),src))
-    p['team_id']=dest; db.execute('UPDATE players SET team_id=?,data=? WHERE id=?',(dest,dump(p),pid))
+    p['team_id']=dest; p['contract_weeks']=body.contract_weeks if dest is not None else None; db.execute('UPDATE players SET team_id=?,data=? WHERE id=?',(dest,dump(p),pid))
     data={**body.model_dump(),'player_id':pid,'from_team_id':src,'default_lineup_invalidated':invalidated}
     cur=db.execute('INSERT INTO transfers(player_id,from_team,to_team,data) VALUES(?,?,?,?)',(pid,src,dest,dump(data)))
     return {'transfer_id':cur.lastrowid,**data,'player':p}

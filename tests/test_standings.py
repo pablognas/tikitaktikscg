@@ -70,7 +70,7 @@ class StandingsTests(unittest.TestCase):
                 self.assertEqual(d.post('/data/import',content=raw).status_code,200); self.assertEqual(d.get('/editions').json(),[])
                 r=d.post('/data/import?preview=false',content=raw); self.assertEqual(r.status_code,200,r.text); self.assertEqual(d.get(self.url+'/standings').json(),expected)
                 r=d.post('/data/import?preview=false',content=raw); self.assertEqual(r.status_code,200,r.text); self.assertEqual(sum(r.json()['inserted'].values()),0)
-        legacy=self.call('GET','/data/export'); legacy['schema_version']=7; legacy['data'].pop('honours',None)
+        legacy=self.call('GET','/data/export'); legacy['schema_version']=7; legacy['data'].pop('honours',None); legacy['data'].pop('coaches',None)
         for e in legacy['data']['editions']: e.pop('tie_breakers')
         with TestClient(create_app(Path(self.tmp.name)/'legacy-json.db')) as d:
             r=d.post('/data/import?preview=false',json=legacy); self.assertEqual(r.status_code,200,r.text); self.assertEqual(d.get(self.url).json()['tie_breakers'],DEFAULT_TIE_BREAKERS)

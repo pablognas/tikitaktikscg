@@ -69,7 +69,7 @@ class ProfileTests(unittest.TestCase):
     def test_performance_validation_and_backup_roundtrip(self):
         p=self.entry(self.g); valid={'home':{'keepers':[{**p,'goals_conceded':1}]}}
         r=self.result(eid=self.e,performance=valid); self.call('PATCH',f'/teams/{self.a}',{'cash_cents':-400,'stadium':'Campo','colors':['#111111']})
-        before=self.call('GET','/data/export'); self.assertEqual(before['schema_version'],10)
+        before=self.call('GET','/data/export'); self.assertEqual(before['schema_version'],11)
         for perf in ({'home':{'keepers':[{**p,'goals_conceded':2}]}},{'home':{'used':[p,p]}},{'home':{'keepers':[{**p,'goals_conceded':True}]}},{'home':{'used':[p]},'away':{'used':[p]}}):
             self.call('PATCH',f'/results/{r["id"]}?confirm=true',{'performance':perf},422)
         self.assertEqual(self.call('GET','/data/export')['data'],before['data'])
@@ -81,7 +81,7 @@ class ProfileTests(unittest.TestCase):
                     if not query:self.assertEqual(dest.get('/teams').json(),[])
                     else:self.assertEqual(dest.get('/data/export').json()['data'],before['data'])
                 self.assertEqual(dest.get(f'/players/{self.g}/home').json()['totals']['goals_conceded'],1)
-        legacy=copy.deepcopy(before); legacy['schema_version']=9
+        legacy=copy.deepcopy(before); legacy['schema_version']=9; legacy['data'].pop('coaches',None)
         for t in legacy['data']['teams']:
             for k in ('colors','stadium','cash_cents'):t.pop(k)
         for r in legacy['data']['results']:r.pop('performance')

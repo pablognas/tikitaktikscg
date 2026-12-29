@@ -1,0 +1,10 @@
+test_dev01_migration_and_backups (test_groups.GroupTests.test_dev01_migration_and_backups) ... ok
+test_invalid_group_move_and_deletion_protection (test_groups.GroupTests.test_invalid_group_move_and_deletion_protection) ... ok
+test_invalid_history_rollback (test_groups.GroupTests.test_invalid_history_rollback) ... ok
+test_manual_distribution_identity_and_order (test_groups.GroupTests.test_manual_distribution_identity_and_order) ... ok
+test_roundtrip_and_partial_exports (test_groups.GroupTests.test_roundtrip_and_partial_exports) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 6.513s
+
+OK

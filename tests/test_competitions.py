@@ -86,7 +86,7 @@ class CompetitionTests(unittest.TestCase):
         legacy=self.call('GET','/data/export'); legacy['schema_version']=1; legacy['api_version']='0.9.0-dev.12'; legacy['data']={t:before[t] for t in data_import.LEGACY_TABLES}
         self.c.close()
         with closing(sqlite3.connect(self.path)) as db:
-            for t in ('honours','results','fixtures','group_moves','competition_groups','participations','editions','competitions'): db.execute('DROP TABLE '+t)
+            for t in ('coaches','honours','results','fixtures','group_moves','competition_groups','participations','editions','competitions'): db.execute('DROP TABLE '+t)
             db.commit()
         raw=Path(self.path).read_bytes()
         self.c=TestClient(create_app(self.path)); self.assertEqual(self.data(),before)

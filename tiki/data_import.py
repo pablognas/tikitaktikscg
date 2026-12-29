@@ -13,11 +13,12 @@ V2_TABLES=(*LEGACY_TABLES,'competitions','editions','participations')
 V3_TABLES=(*V2_TABLES,'competition_groups','group_moves')
 V4_TABLES=(*V3_TABLES,'fixtures')
 V8_TABLES=(*V4_TABLES,'results')
-TABLES=(*V8_TABLES,'honours')
+V10_TABLES=(*V8_TABLES,'honours')
+TABLES=(*V10_TABLES,'coaches')
 MAX_BYTES=100*1024*1024
 SIDES={'home','away'}
 PHASES={'choose','choose_player','choose_action','discard','rough','shoot','renew','reorganize_goal','reorganize_half','reorganize_penalty','penalty','replace_expulsion','replace_keeper','shootout','shootout_reduce','finished','cancelled'}
-COLS={'teams':('id','data'),'players':('id','team_id','data'),'referees':('id','data'),'transfers':('id','player_id','from_team','to_team','data','created_at'),'matches':('id','home','away','status','version','data'),'competitions':('id','data'),'editions':('id','competition_id','season','data'),'participations':('id','edition_id','team_id','data'),'competition_groups':('id','edition_id','name','visual_order','data'),'group_moves':('id','participation_id','from_group_id','to_group_id','sequence','data'),'fixtures':('id','edition_id','home_team_id','away_team_id','status','data'),'results':('id','fixture_id','edition_id','home_team_id','away_team_id','data'),'honours':('id','team_id','competition_id','edition_id','data')}
+COLS={'teams':('id','data'),'players':('id','team_id','data'),'referees':('id','data'),'transfers':('id','player_id','from_team','to_team','data','created_at'),'matches':('id','home','away','status','version','data'),'competitions':('id','data'),'editions':('id','competition_id','season','data'),'participations':('id','edition_id','team_id','data'),'competition_groups':('id','edition_id','name','visual_order','data'),'group_moves':('id','participation_id','from_group_id','to_group_id','sequence','data'),'fixtures':('id','edition_id','home_team_id','away_team_id','status','data'),'results':('id','fixture_id','edition_id','home_team_id','away_team_id','data'),'honours':('id','team_id','competition_id','edition_id','data'),'coaches':('id','team_id','data')}
 
 def obj(x):
     require(isinstance(x,dict),'Esperado um objeto JSON.'); return x
@@ -39,7 +40,7 @@ def read_sqlite(raw):
             db.row_factory=sqlite3.Row
             db.execute('PRAGMA trusted_schema=OFF'); db.execute('PRAGMA query_only=ON')
             tables={r[0]:r[1] for r in db.execute("SELECT name,type FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%' AND type IN ('table','view')")}
-            require(tables in tuple({t:'table' for t in schema} for schema in (TABLES,V8_TABLES,V4_TABLES,V3_TABLES,V2_TABLES,LEGACY_TABLES)),'Banco SQLite não corresponde ao esquema Tiki-Taktiks Card Game.')
+            require(tables in tuple({t:'table' for t in schema} for schema in (TABLES,V10_TABLES,V8_TABLES,V4_TABLES,V3_TABLES,V2_TABLES,LEGACY_TABLES)),'Banco SQLite não corresponde ao esquema Tiki-Taktiks Card Game.')
             require(db.execute('PRAGMA quick_check').fetchone()[0]=='ok','Backup SQLite corrompido.')
             data={}
             for t in TABLES:
@@ -56,7 +57,7 @@ def read_sqlite(raw):
                         d.update(id=row['id'],version=row['version'])
                     else:
                         require(d.get('id')==row['id'],'ID inconsistente no backup.')
-                        if t=='players': require(d.get('team_id')==row['team_id'],'Vínculo inconsistente no backup.')
+                        if t in ('players','coaches'): require(d.get('team_id')==row['team_id'],'Vínculo inconsistente no backup.')
                         if t in ('editions','participations','competition_groups','group_moves','fixtures','results','honours'):
                             require(all(d.get(k)==row[k] for k in COLS[t] if k not in ('id','data')), 'Vínculo de competição inconsistente no backup.')
                     data[t].append(d)
@@ -66,8 +67,8 @@ def parse(raw):
     require(0<len(raw)<=MAX_BYTES,'Arquivo vazio ou maior que 100 MiB.',413 if len(raw)>MAX_BYTES else 422)
     if raw.startswith(b'SQLite format 3\x00'): return read_sqlite(raw)
     root=obj(json.loads(raw.decode('utf-8-sig')))
-    require(type(root.get('schema_version')) is int and root['schema_version'] in (1,2,3,4,5,6,7,8,9,10) and root.get('administrative') is True,'Use um JSON administrativo exportado em Dados (não uma súmula).')
-    allowed={1:LEGACY_TABLES,2:V2_TABLES,3:V3_TABLES,4:V4_TABLES,5:V8_TABLES,6:V8_TABLES,7:V8_TABLES,8:V8_TABLES,9:TABLES,10:TABLES}[root['schema_version']]
+    require(type(root.get('schema_version')) is int and root['schema_version'] in (1,2,3,4,5,6,7,8,9,10,11) and root.get('administrative') is True,'Use um JSON administrativo exportado em Dados (não uma súmula).')
+    allowed={1:LEGACY_TABLES,2:V2_TABLES,3:V3_TABLES,4:V4_TABLES,5:V8_TABLES,6:V8_TABLES,7:V8_TABLES,8:V8_TABLES,9:V10_TABLES,10:V10_TABLES,11:TABLES}[root['schema_version']]
     scope=root.get('scope'); require(scope in ('all',*allowed),'Escopo inválido.')
     data=obj(root.get('data')); require(set(data)==(set(allowed) if scope=='all' else {scope}),'Categorias ausentes ou inesperadas no arquivo.')
     return scope,data
@@ -177,7 +178,7 @@ def normalize(table,record):
     d=obj(record).copy(); key=d.pop('id')
     if table=='transfers':
         integer(key,1); stamp=d.pop('created_at'); require(isinstance(stamp,str) and bool(stamp),'Data de transferência inválida.')
-        editor.Transfer.model_validate({k:d[k] for k in ('to_team_id','reason','reference') if k in d})
+        editor.Transfer.model_validate({k:d[k] for k in ('to_team_id','reason','reference','contract_weeks') if k in d})
         ident(d['player_id']); require(d['from_team_id']!=d['to_team_id'],'Transferência com origem e destino iguais.')
         require(type(d['default_lineup_invalidated']) is bool,'Histórico de transferência inválido.')
         if 'player_deleted' in d:
@@ -195,6 +196,9 @@ def normalize(table,record):
         model={'competitions':competitions.Competition,'editions':competitions.Edition,'participations':competitions.Participation,'competition_groups':competitions.Group,'group_moves':competitions.GroupMove,'fixtures':competitions.Fixture,'results':history.Result,'honours':honours.Honour}[table]
         d={'id':key,**model.model_validate(d).model_dump(mode='json')}
         return tuple(d[k] if k!='data' else dump(d) for k in COLS[table])
+    if table=='coaches':
+        d={'id':key,**editor.Coach.model_validate(d).model_dump(mode='json')}
+        return (key,d['team_id'],dump(d))
     model=editor.Team if table=='teams' else editor.Referee
     d={'id':key,**model.model_validate(d).model_dump(mode='json')}; return (key,dump(d))
 
@@ -230,8 +234,8 @@ def restore(path,raw,mode,preview,confirm):
             # Legacy files omit profile/performance fields. An identical legacy
             # record may be merged without erasing later metadata. Explicit null
             # or divergent values still conflict.
-            if t in ('teams','results'):
-                fields=('colors','stadium','cash_cents') if t=='teams' else ('performance',)
+            if t in ('teams','results','players','referees'):
+                fields={'teams':('colors','stadium','cash_cents'),'results':('performance',),'players':('contract_weeks',),'referees':('nationality',)}[t]
                 for i in items:
                     missing_optional[(t,obj(i).get('id'))]=[k for k in fields if k not in i]
             rows[t]=[normalize(t,i) for i in items]

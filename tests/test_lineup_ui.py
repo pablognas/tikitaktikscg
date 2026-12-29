@@ -203,7 +203,9 @@ class LineupUiTests(unittest.TestCase):
                 self.assertEqual(section.locator('h3').all_text_contents(),['Clarendon FC','Stoneford AC'])
                 self.assertIn('Clarendon FC 0',section.locator('.report-keeper').first.inner_text())
                 self.assertIn('Clarendon FC 7',section.locator('ul[aria-label="Reservas"]').first.inner_text())
-                self.assertIn('Clarendon FC 7',page.locator('.keeper-zone').last.inner_text())
+                self.assertEqual(page.locator('.team-field').evaluate_all('(rows)=>rows.map(r=>r.dataset.side)'),['home','away'])
+                self.assertIn('Clarendon FC 7',page.locator('.keeper-zone').first.inner_text())
+                self.assertIn('Stoneford AC 0',page.locator('.keeper-zone').last.inner_text())
                 self.assertIn('Substituição',page.locator('.timeline').inner_text())
                 if os.environ.get('TIKI_UI_REPORT_SCREENSHOT'):
                     page.screenshot(path=os.environ['TIKI_UI_REPORT_SCREENSHOT'],full_page=True)

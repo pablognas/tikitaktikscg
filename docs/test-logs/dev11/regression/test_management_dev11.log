@@ -1,0 +1,9 @@
+test_backups_and_legacy_merge (test_management_dev11.ManagementTests.test_backups_and_legacy_merge) ... ok
+test_coach_crud_and_validation (test_management_dev11.ManagementTests.test_coach_crud_and_validation) ... ok
+test_referee_and_contract_validation (test_management_dev11.ManagementTests.test_referee_and_contract_validation) ... ok
+test_sort_modes (test_management_dev11.ManagementTests.test_sort_modes) ... ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 2.620s
+
+OK

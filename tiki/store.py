@@ -23,6 +23,7 @@ def init(path):
         db.executescript('''
         CREATE TABLE IF NOT EXISTS referees(id TEXT PRIMARY KEY, data TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS teams(id TEXT PRIMARY KEY, data TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS coaches(id TEXT PRIMARY KEY, team_id TEXT REFERENCES teams(id), data TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS players(id TEXT PRIMARY KEY, team_id TEXT REFERENCES teams(id), data TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS transfers(id INTEGER PRIMARY KEY, player_id TEXT NOT NULL, from_team TEXT REFERENCES teams(id), to_team TEXT REFERENCES teams(id), data TEXT NOT NULL, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
         CREATE TABLE IF NOT EXISTS matches(id TEXT PRIMARY KEY, home TEXT NOT NULL REFERENCES teams(id), away TEXT NOT NULL REFERENCES teams(id), status TEXT NOT NULL, version INTEGER NOT NULL, data TEXT NOT NULL);
@@ -51,6 +52,13 @@ def init(path):
                 db.execute('INSERT INTO transfers_dev01 SELECT id,player_id,from_team,to_team,data,created_at FROM transfers')
                 db.execute('DROP TABLE transfers')
                 db.execute('ALTER TABLE transfers_dev01 RENAME TO transfers')
+            # dev.11: unknown administrative fields; preserve historical snapshots.
+            for table,field in (('players','contract_weeks'),('referees','nationality')):
+                for row in db.execute(f'SELECT id,data FROM {table}').fetchall():
+                    data=load(row['data'])
+                    if field not in data:
+                        data[field]=None
+                        db.execute(f'UPDATE {table} SET data=? WHERE id=?',(dump(data),row['id']))
             # dev.08: optional club profile fields and historical usage metadata.
             for row in db.execute('SELECT id,data FROM teams').fetchall():
                 data=load(row['data']); changed=False

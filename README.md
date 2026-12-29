@@ -1,6 +1,18 @@
-# Tiki-Taktiks Card Game — Interface / API v0.10.0-dev.10
+# Tiki-Taktiks Card Game — Interface / API v0.10.0-dev.11
 
 **Protótipo de PLAYTEST.** Motor de edição e motor de partidas independentes, coordenados pela API global. Não altera os documentos do projeto nem importa automaticamente regras da gestão de 1872 ou do Futebol XL posicional.
+
+## v0.10.0-dev.11 — Commit adicional: cadastros e ordenação
+
+**PLAYTEST.** Base exata dev.10; etapa adicional solicitada antes da release. Nenhuma regra de partida alterada.
+
+- **Árbitros:** nacionalidade opcional (`nationality`); editar no cadastro. Registros legados ficam desconhecidos; os snapshots das partidas antigas não são reescritos.
+- **Jogadores:** contrato restante em semanas (`contract_weeks`, inteiro não negativo ou `null`), editável no cadastro e exibido na listagem, home individual e elenco do clube. Vazio = desconhecido; zero = zero semanas restantes. Não há calendário automático, vencimento automático ou cálculo de salários. Ao transferir, informar nova duração se conhecida; omissão limpa o valor anterior, e passagem a agente livre limpa o contrato. Não altera contratos históricos da gestão externa.
+- **Treinadores:** menu próprio para criar, editar e excluir; nome, nacionalidade e formação favorita (texto livre obrigatório), moral inteira sem faixa esportiva imposta, clube atual opcional. Permite mais de um treinador por clube e sem clube. A home do clube mostra seus treinadores. Sem efeito tático, financeiro ou de moral sobre partidas.
+- **Mesa:** mandante à esquerda (ou primeiro na disposição vertical), visitante à direita, na mesma ordem do placar. A posse, o turno, os botões de ação e a privacidade permanecem independentes da disposição visual.
+- **Ordenação:** cadastro de jogadores, elenco da home do clube e listas de escalação. Escolha Posição, DEF, CTRL, ATK ou OVR. Com um atributo, marque Agrupar por posição para manter GOL–DEF–MEI–ATA; desmarque para ordenar todo o conjunto. Atributos em ordem decrescente, desconhecidos no fim de cada conjunto, empate por nome/ID. Preferências na sessão da página; não mudam as escalações já gravadas, a composição ou o deck. Ordenação usa atributos impressos, não os ajustados.
+- **API:** `GET /players?sort_by=defense|ctrl|atk|ovr&group_position=true|false` (padrão sem atributo, agrupamento por posição); `GET/POST /coaches`, `GET/PATCH/DELETE /coaches/{cid}`. Atributos novos nos modelos de árbitro e jogador; transferência aceita `contract_weeks` opcional. Exportação por categoria `coaches` e backup completo.
+- **Migração:** SQLite cria `coaches` e completa os campos novos ausentes com `null`. JSON esquema **11**, leitura 1–11; merge de backup legado sem novos campos preserva os valores atuais; restauração integral substitui a campanha (inclusive treinadores), com confirmação e cópia automática. Encerre dev.10, faça backup de `data/tiki.sqlite3` (ou `TIKI_DB`), copie para a instalação dev.11 e execute `python main.py`. Rollback: restaure a cópia anterior na dev.10. Validação: `docs/VALIDACAO_DEV_11.md`.
 
 ## v0.10.0-dev.10 — Commit 10: consolidação e navegação por edição
 

@@ -1,0 +1,17 @@
+test_attributes_live_preview_and_persistence (test_lineup_ui.LineupUiTests.test_attributes_live_preview_and_persistence) ... ok
+test_dynamic_groups_dropdown_drag_validation_and_cancel (test_lineup_ui.LineupUiTests.test_dynamic_groups_dropdown_drag_validation_and_cancel) ... ok
+test_initial_lineups_in_match_timeline (test_lineup_ui.LineupUiTests.test_initial_lineups_in_match_timeline) ... FAIL
+
+======================================================================
+FAIL: test_initial_lineups_in_match_timeline (test_lineup_ui.LineupUiTests.test_initial_lineups_in_match_timeline)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/tt11/work/tiki_taktiks_api/tests/test_lineup_ui.py", line 206, in test_initial_lineups_in_match_timeline
+    self.assertIn('Clarendon FC 7',page.locator('.keeper-zone').last.inner_text())
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 'Clarendon FC 7' not found in 'Goleiro\nStoneford AC 0\nDEF 75\nNo gol · impressa: 75\nE 0\n!\nR 0\n✚\nL 0'
+
+----------------------------------------------------------------------
+Ran 3 tests in 15.256s
+
+FAILED (failures=1)

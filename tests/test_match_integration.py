@@ -92,7 +92,7 @@ class IntegrationTests(TestCase):
         m=self.cmd(m,'away','choose_player',{'player':self.ids['away'][0]}); m=self.step(m); m=self.cmd(m,'away','choose_action',{'action':'DEF'}); m=self.cmd(m,'home','choose_action',{'action':'ATK'})
         with patch.object(game.RNG,'randint',side_effect=[1,12]): m=self.cmd(m,'away','rough',{'use':True})
         self.assertEqual(m['status'],'finished'); r=self.result(m['id']); self.assertTrue(r['wo']); self.assertEqual(r['official_score'],{'home':3,'away':0}); self.assertEqual(r['field_score'],{'home':0,'away':0}); self.assertEqual(r['red_cards'],{'home':0,'away':1}); self.assertEqual(r['events'][0]['player_id'],self.ids['away'][0]); self.assertEqual(r['events'][0]['type'],'red_card')
-        legacy=self.call('GET','/data/export'); legacy['schema_version']=6; legacy['data']['results']=[]; before=self.data(); legacy['data'].pop('honours',None)
+        legacy=self.call('GET','/data/export'); legacy['schema_version']=6; legacy['data']['results']=[]; before=self.data(); legacy['data'].pop('honours',None); legacy['data'].pop('coaches',None)
         with TestClient(create_app(Path(self.tmp.name)/'legacy.db')) as d:
             res=d.post('/data/import',json=legacy); self.assertEqual(res.status_code,200,res.text); self.assertEqual(res.json()['generated_results'],1); self.assertEqual(d.get('/results').json(),[])
             res=d.post('/data/import?preview=false',json=legacy); self.assertEqual(res.status_code,200,res.text); self.assertEqual(d.get('/results').json(),[r]); self.assertEqual(d.get('/data/export').json()['data']['players'],before['players'])

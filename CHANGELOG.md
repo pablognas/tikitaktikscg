@@ -1,5 +1,12 @@
 # Changelog — desenvolvimento v0.10
 
+## v0.10.0-dev.11 — feat/management-metadata-and-player-sort
+
+- Nacionalidade dos árbitros; contrato restante dos jogadores em semanas; novo cadastro de treinadores (nome, nacionalidade, formação favorita, moral inteira, clube opcional).
+- Mesa na ordem mandante–visitante, sem alteração do motor. Ordenação por posição, atributo ou ambos, no cadastro, home de clube e escalações.
+- SQLite aditivo e JSON esquema 11, com compatibilidade de leitura 1–10; campos legados desconhecidos e proteção de metadados no merge. Treinadores incluídos em backups e exportações parciais.
+- 145 testes aprovados, mais migração sintética a partir da dev.10 original. Relatório `docs/VALIDACAO_DEV_11.md`. Aguardando playtest antes da release.
+
 ## v0.10.0-dev.10 — refactor/competition-release
 
 - Lista compacta de edições com temporada, status, inscritos e campeão; seleção abre rota exclusiva, com retorno à lista. Ordem natural decrescente das temporadas. Atalhos de clubes e resultados vinculados levam à edição específica.

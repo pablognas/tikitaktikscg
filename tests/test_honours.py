@@ -60,7 +60,7 @@ class HonoursTests(unittest.TestCase):
         self.assertEqual(self.call('GET','/results'),[])
     def test_backups_preview_merge_replace_and_scope(self):
         self.call('POST','/results',self.result(),201); self.close(); self.call('POST','/honours',self.historical(),201)
-        data=self.call('GET','/data/export'); self.assertEqual(data['schema_version'],10)
+        data=self.call('GET','/data/export'); self.assertEqual(data['schema_version'],11)
         self.assertEqual(len(self.call('GET','/data/export?scope=honours')['data']['honours']),2)
         for raw in (self.api.get('/data/export').content,self.api.get('/data/export?format=sqlite').content):
             with tempfile.TemporaryDirectory() as tmp, TestClient(create_app(Path(tmp)/'restored.db')) as dest:
@@ -73,6 +73,6 @@ class HonoursTests(unittest.TestCase):
         self.assertEqual(self.call('GET','/data/export')['data'],data['data'])
         orphan=self.call('GET','/data/export?scope=honours'); orphan['data']['honours']=[{**orphan['data']['honours'][0],'id':'orphan','team_id':'missing'}]
         self.assertGreaterEqual(self.api.post('/data/import?preview=false',json=orphan).status_code,400)
-        legacy=data.copy(); legacy['schema_version']=8; legacy['data']={k:v for k,v in data['data'].items() if k!='honours'}
+        legacy=data.copy(); legacy['schema_version']=8; legacy['data']={k:v for k,v in data['data'].items() if k not in ('honours','coaches')}
         with tempfile.TemporaryDirectory() as tmp, TestClient(create_app(Path(tmp)/'legacy.db')) as dest:
             r=dest.post('/data/import?preview=false',json=legacy); self.assertEqual(r.status_code,200,r.text); self.assertEqual(dest.get('/honours').json(),[]); self.assertEqual(dest.get('/results').json(),self.call('GET','/results'))

@@ -1,0 +1,10 @@
+test_canonical_pair_and_combined_filters (test_head_to_head.HeadToHeadTests.test_canonical_pair_and_combined_filters) ... ok
+test_cards_records_and_unknown_chronology (test_head_to_head.HeadToHeadTests.test_cards_records_and_unknown_chronology) ... ok
+test_invalid_filters (test_head_to_head.HeadToHeadTests.test_invalid_filters) ... ok
+test_read_only_correction_deletion_and_empty (test_head_to_head.HeadToHeadTests.test_read_only_correction_deletion_and_empty) ... ok
+test_motor_and_manual_count_once (test_head_to_head.MotorHeadToHeadTests.test_motor_and_manual_count_once) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 5.540s
+
+OK
