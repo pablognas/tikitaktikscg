@@ -1,0 +1,4 @@
+dev.11: esquema 11, título homologado, perfil editado, resultado manual, partida encerrada e partida ativa.
+direct: registros idênticos, retrospecto único, edição protegida, reabertura idempotente e retomada real de partida ativa.
+json: registros idênticos, retrospecto único, edição protegida, reabertura idempotente e retomada real de partida ativa.
+sqlite: registros idênticos, retrospecto único, edição protegida, reabertura idempotente e retomada real de partida ativa.

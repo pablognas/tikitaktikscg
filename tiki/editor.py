@@ -140,6 +140,21 @@ def player_sort_key(player):
     alphabetical = ''.join(c for c in normalize('NFD', name) if not combining(c))
     return (POSITION_ORDER.get(player.get('position'), len(POSITION_ORDER)), alphabetical, name, player['id'])
 
+def country_key(value):
+    """Compare country labels without case or surrounding whitespace differences."""
+    return normalize('NFC', (value or '').strip()).lower()
+
+
+def matches_player_origins(player, nationality=None, printed_country=None, origin_operator='and'):
+    checks = []
+    for field, selected in (('nationality', nationality), ('printed_country', printed_country)):
+        key = country_key(selected)
+        if key:
+            checks.append(country_key(player.get(field)) == key)
+    # An unselected criterion never participates in the OR expression.
+    return not checks or (any(checks) if origin_operator == 'or' else all(checks))
+
+
 def sorted_players(players, sort_by=None, group_position=True):
     def key(p):
         pos,*name=player_sort_key(p)

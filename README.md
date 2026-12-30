@@ -1,6 +1,14 @@
-# Tiki-Taktiks Card Game — Interface / API v0.10.0-dev.11
+# Tiki-Taktiks Card Game — Interface / API v0.10.0-dev.12
 
 **Protótipo de PLAYTEST.** Motor de edição e motor de partidas independentes, coordenados pela API global. Não altera os documentos do projeto nem importa automaticamente regras da gestão de 1872 ou do Futebol XL posicional.
+
+## v0.10.0-dev.12 — Commit adicional: filtros de origem dos jogadores
+
+**PLAYTEST.** Base exata dev.11. Na tela **Jogadores**, selecione o país de origem do jogador (`nationality`, nacionalidade da carta) e/ou o país do clube impresso (`printed_country`), independentemente do clube atual. As listas de países são extraídas dos campos já registrados, separadamente. As duas origens também aparecem na tabela. Com os dois países selecionados, escolha **E** (ambos os critérios) ou **OU** (pelo menos um, inclusive ambos). Com apenas um país selecionado, o operador não interfere; sem países, não se aplica filtro geográfico. O padrão é E. Valores desconhecidos não satisfazem um critério ativo; não impedem a correspondência pelo outro critério em OU. A igualdade ignora caixa, espaços externos e diferenças de composição Unicode, sem inferir equivalências entre grafias/idiomas/países. Não usa o país do clube atual como substituto. Os filtros de nome, clube atual/agente livre e a ordenação anterior continuam independentes; o resultado deve satisfazer os filtros não geográficos além da expressão E/OU. Os filtros de origem ficam na sessão do frontend enquanto as opções existirem; não são armazenados no banco. Ao cadastrar a partir da lista, o clube atual selecionado pré-preenche o formulário, não os países da carta.
+
+**API:** `GET /players?nationality=Brasil&printed_country=Inglaterra&origin_operator=or&free=true&sort_by=ovr&group_position=false`. `origin_operator=and|or` (padrão `and`); parâmetros vazios ou omitidos são inativos; operador inválido retorna 422. `team_id`, `free`, `sort_by` e `group_position` mantêm a semântica anterior. Filtrar é uma consulta, não uma validação automática de contratação. Transferências mantêm as origens já registradas. Nenhuma regra esportiva ou econômica alterada.
+
+**Compatibilidade:** esquema SQLite/JSON 11 inalterado, leitura de backups 1–11. Encerre dev.11, faça backup do banco, extraia dev.12 separadamente, copie o banco para `data/tiki.sqlite3` (ou configure `TIKI_DB`) e execute `python main.py`. Rollback seguro com o backup pré-atualização na dev.11. Relatório `docs/VALIDACAO_DEV_12.md`. Aguardar aprovação antes da versão estável.
 
 ## v0.10.0-dev.11 — Commit adicional: cadastros e ordenação
 

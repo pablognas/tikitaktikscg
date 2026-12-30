@@ -1,0 +1,6 @@
+test_fixture_result_individual_events_and_history (test_history_ui.HistoryUiTests.test_fixture_result_individual_events_and_history) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 3.919s
+
+OK

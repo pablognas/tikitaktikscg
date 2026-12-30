@@ -1,0 +1,6 @@
+test_tables_and_refresh (test_standings_ui.StandingsUiTests.test_tables_and_refresh) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 2.254s
+
+OK

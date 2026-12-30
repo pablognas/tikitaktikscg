@@ -1,0 +1,6 @@
+test_sidebar_persistence_layout_and_match_selection (test_sidebar_ui.SidebarUiTests.test_sidebar_persistence_layout_and_match_selection) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 3.335s
+
+OK

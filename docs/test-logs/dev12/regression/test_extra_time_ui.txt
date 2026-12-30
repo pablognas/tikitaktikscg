@@ -1,0 +1,6 @@
+test_extra_time_form_and_scoreboard (test_extra_time_ui.ExtraTimeUiTests.test_extra_time_form_and_scoreboard) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 2.943s
+
+OK

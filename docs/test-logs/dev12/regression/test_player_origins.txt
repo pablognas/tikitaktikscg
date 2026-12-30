@@ -1,0 +1,9 @@
+test_free_current_club_sort_and_transfer (test_player_origins.OriginTests.test_free_current_club_sort_and_transfer) ... ok
+test_intersection_union_and_unknown (test_player_origins.OriginTests.test_intersection_union_and_unknown) ... ok
+test_read_only_and_backup (test_player_origins.OriginTests.test_read_only_and_backup) ... ok
+test_single_and_inactive_filters (test_player_origins.OriginTests.test_single_and_inactive_filters) ... ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 1.378s
+
+OK

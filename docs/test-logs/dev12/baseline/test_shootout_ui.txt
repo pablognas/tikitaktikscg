@@ -1,0 +1,6 @@
+test_shootout_form_and_scoreboard (test_shootout_ui.ShootoutUiTests.test_shootout_form_and_scoreboard) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 3.788s
+
+OK

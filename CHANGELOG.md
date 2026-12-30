@@ -1,5 +1,11 @@
 # Changelog — desenvolvimento v0.10
 
+## v0.10.0-dev.12 — feat/player-origin-filters
+
+- Filtros independentes de nacionalidade da carta e país do clube impresso, combináveis por E/OU inclusivo; opções dinâmicas e colunas de origem no cadastro geral.
+- Compatíveis com busca, clube atual/agentes livres e ordenação. Campos desconhecidos não satisfazem critérios ativos; sem inferências nem automação de elegibilidade.
+- API `GET /players` aceita `nationality`, `printed_country`, `origin_operator=and|or`. Esquema 11 preservado. Relatório `docs/VALIDACAO_DEV_12.md`. Aguardando playtest.
+
 ## v0.10.0-dev.11 — feat/management-metadata-and-player-sort
 
 - Nacionalidade dos árbitros; contrato restante dos jogadores em semanas; novo cadastro de treinadores (nome, nacionalidade, formação favorita, moral inteira, clube opcional).

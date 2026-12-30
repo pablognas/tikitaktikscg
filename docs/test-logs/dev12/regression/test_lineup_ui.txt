@@ -1,0 +1,8 @@
+test_attributes_live_preview_and_persistence (test_lineup_ui.LineupUiTests.test_attributes_live_preview_and_persistence) ... ok
+test_dynamic_groups_dropdown_drag_validation_and_cancel (test_lineup_ui.LineupUiTests.test_dynamic_groups_dropdown_drag_validation_and_cancel) ... ok
+test_initial_lineups_in_match_timeline (test_lineup_ui.LineupUiTests.test_initial_lineups_in_match_timeline) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 8.935s
+
+OK

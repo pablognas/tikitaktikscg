@@ -1,0 +1,6 @@
+test_manual_fixtures_form_filters_and_delete (test_fixtures_ui.FixtureUiTests.test_manual_fixtures_form_filters_and_delete) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 3.046s
+
+OK

@@ -1,0 +1,6 @@
+test_forms_order_and_pitch (test_management_dev11_ui.ManagementUiTests.test_forms_order_and_pitch) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 4.446s
+
+OK

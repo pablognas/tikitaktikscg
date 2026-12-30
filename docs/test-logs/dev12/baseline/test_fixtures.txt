@@ -1,0 +1,10 @@
+test_backup_roundtrip_partial_conflict (test_fixtures.FixtureTests.test_backup_roundtrip_partial_conflict) ... ok
+test_dev02_backup_and_migration (test_fixtures.FixtureTests.test_dev02_backup_and_migration) ... ok
+test_edit_filter_cancel_delete (test_fixtures.FixtureTests.test_edit_filter_cancel_delete) ... ok
+test_invalid_and_dependency_rollback (test_fixtures.FixtureTests.test_invalid_and_dependency_rollback) ... ok
+test_same_intergroup_repeated_pair_and_move (test_fixtures.FixtureTests.test_same_intergroup_repeated_pair_and_move) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 1.923s
+
+OK

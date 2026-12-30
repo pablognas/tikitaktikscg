@@ -1,0 +1,6 @@
+test_club_profile_player_career_and_manual_performance (test_profiles_ui.ProfilesUiTests.test_club_profile_player_career_and_manual_performance) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 3.499s
+
+OK
