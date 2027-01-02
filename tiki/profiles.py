@@ -134,13 +134,13 @@ def extremes(matches,win):
     return [r for r in eligible if abs(r['goals_for']-r['goals_against'])==margin]
 
 
-def player_home(db,pid,team_id=None,competition=None):
+def player_home(db,pid,team_id=None,competition=None,fallback=None):
     ctx=Context(db); p=ctx.players.get(pid); related=[]
     for r in ctx.results:
         for side in SIDES:
             row=individual_game(r,side).get(('id',pid))
             if row is not None: related.append((r,side,row))
-    require(p is not None or related,'Jogador inexistente no cadastro e no histórico.',404)
+    require(p is not None or related or fallback is not None,'Jogador inexistente no cadastro e no histórico.',404)
     # Include all career teams known from explicit result references and current club.
     teams={r[side+'_team_id'] for r,side,_ in related}
     if p and p['team_id']: teams.add(p['team_id'])
@@ -155,5 +155,10 @@ def player_home(db,pid,team_id=None,competition=None):
     chosen=[(r,s,row) for r,s,row in selected if r['id'] not in conflicts]
     rows=[row for _,_,row in chosen]; by_club=defaultdict(list); by_comp=defaultdict(list)
     for r,s,row in chosen: by_club[r[s+'_team_id']].append(row); by_comp[r['competition_key']].append(row)
-    profile=p or {'id':pid,'name':related[-1][2]['player_name'],'team_id':None}
+    profile=p or fallback or {'id':pid,'name':related[-1][2]['player_name'],'team_id':None}
     return {'player':profile,'archived':p is None,'historical_names':sorted({row['player_name'] for _,_,row in related}), 'team_options':[{'value':tid,'label':ctx.teams[tid]['name']} for tid in sorted(teams,key=lambda tid:ctx.teams[tid]['name'].casefold())], 'competition_options':ctx.options(keys),'team_id':team_id,'competition':competition,'conflicting_result_ids':sorted({r['id'] for r,_,_ in selected if r['id'] in conflicts}),'totals':totals(rows),'by_club':[{'team_id':tid,**totals(rs)} for tid,rs in by_club.items()],'by_competition':[{'competition_key':k,'competition_name':ctx.labels[k],**totals(rs)} for k,rs in by_comp.items()],'results':[{**ctx.result_summary(r,s),**row} for r,s,row in chosen]}
+
+
+def coach_home(db,cid,team_id=None,competition=None):
+    c=one(db,'coaches',cid); p=editor.coach_player(db,cid); pid=editor.coach_player_id(cid)
+    return {'coach':c,'player':p,'career':player_home(db,pid,team_id,competition,fallback={'id':pid,'name':c['name'],'team_id':None})}

@@ -1,0 +1,9 @@
+test_drafts_and_backups (test_coach_players.CoachPlayerTests.test_drafts_and_backups) ... ok
+test_game_and_history (test_coach_players.CoachPlayerTests.test_game_and_history) ... ok
+test_home_and_nationality (test_coach_players.CoachPlayerTests.test_home_and_nationality) ... ok
+test_identity_zero_and_lifecycle (test_coach_players.CoachPlayerTests.test_identity_zero_and_lifecycle) ... ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 2.367s
+
+OK

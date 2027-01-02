@@ -37,8 +37,8 @@ class Cancel(Version):
 
 def create_app(db_path=None):
     path=Path(db_path or os.getenv('TIKI_DB','data/tiki.sqlite3')); init(path)
-    with transaction(path,True) as db: history.backfill(db); history.check_links(db)
-    app=FastAPI(title='Tiki-Taktiks Card Game — API Global',version='0.10.0-dev.12',description='Protótipo local; edição administrativa e motor de partidas independentes.')
+    with transaction(path,True) as db: history.backfill(db); history.check_links(db); editor.check_coach_players(db)
+    app=FastAPI(title='Tiki-Taktiks Card Game — API Global',version='0.10.0-dev.13',description='Protótipo local; edição administrativa e motor de partidas independentes.')
     @app.exception_handler(RuleError)
     async def rule_error(request,exc): return JSONResponse(status_code=exc.status,content={'detail':str(exc)})
     @app.exception_handler(ValidationError)
@@ -49,7 +49,7 @@ def create_app(db_path=None):
     @app.get('/ui', include_in_schema=False)
     def interface(): return FileResponse(web_dir / 'index.html')
     @app.get('/api-info')
-    def root(): return {'name':'Tiki-Taktiks Card Game','version':'0.10.0-dev.12','docs':'/docs','status':'playtest','modules':['editor','match_engine','competitions','history','statistics','honours','profiles','head_to_head']}
+    def root(): return {'name':'Tiki-Taktiks Card Game','version':'0.10.0-dev.13','docs':'/docs','status':'playtest','modules':['editor','match_engine','competitions','history','statistics','honours','profiles','head_to_head']}
     @app.get('/data/export',tags=['Dados'],response_class=Response)
     def export_data(format:Literal['json','sqlite']='json',scope:Literal['all','teams','players','referees','transfers','matches','competitions','editions','participations','competition_groups','group_moves','fixtures','results','honours','coaches']='all'):
         """Exportação administrativa. Pode conter decks e escolhas secretas de partidas ativas."""
@@ -189,14 +189,23 @@ def create_app(db_path=None):
     def patch_referee(rid:str,body:dict=Body(...)):
         with transaction(path,True) as db: return editor.update_referee(db,rid,body)
     @app.get('/coaches',tags=['Treinadores'])
-    def coaches():
-        with transaction(path) as db: return all_data(db,'coaches')
+    def coaches(nationality:str|None=None):
+        with transaction(path) as db: return [c for c in all_data(db,'coaches') if not editor.country_key(nationality) or editor.country_key(c['nationality'])==editor.country_key(nationality)]
     @app.post('/coaches',status_code=201,tags=['Treinadores'])
     def create_coach(body:editor.Coach):
         with transaction(path,True) as db: return editor.save_coach(db,body)
     @app.get('/coaches/{cid}',tags=['Treinadores'])
     def get_coach(cid:str):
         with transaction(path) as db: return one(db,'coaches',cid)
+    @app.get('/coaches/{cid}/home',tags=['Treinadores'])
+    def coach_home(cid:str,team_id:str|None=None,competition:str|None=None):
+        with transaction(path) as db: return profiles.coach_home(db,cid,team_id,competition)
+    @app.put('/coaches/{cid}/player',tags=['Treinadores'])
+    def enable_coach_player(cid:str,body:editor.CoachPlayer):
+        with transaction(path,True) as db: return editor.enable_coach_player(db,cid,body)
+    @app.delete('/coaches/{cid}/player',tags=['Treinadores'])
+    def disable_coach_player(cid:str):
+        with transaction(path,True) as db: return editor.disable_coach_player(db,cid)
     @app.patch('/coaches/{cid}',tags=['Treinadores'])
     def patch_coach(cid:str,body:dict=Body(...)):
         with transaction(path,True) as db: return editor.update_coach(db,cid,body)
@@ -230,7 +239,7 @@ def create_app(db_path=None):
     @app.get('/players',tags=['Edição'])
     def players(team_id:str|None=None,free:bool=False,sort_by:Literal['defense','ctrl','atk','ovr']|None=None,group_position:bool=True,nationality:str|None=None,printed_country:str|None=None,origin_operator:Literal['and','or']='and'):
         with transaction(path) as db:
-            return editor.sorted_players((p for p in all_data(db,'players') if (not free or p['team_id'] is None) and (team_id is None or p['team_id']==team_id) and editor.matches_player_origins(p,nationality,printed_country,origin_operator)),sort_by,group_position)
+            return editor.sorted_players((p for p in all_data(db,'players') if (not free or (p['team_id'] is None and not editor.is_coach_player(p['id']))) and (team_id is None or p['team_id']==team_id) and editor.matches_player_origins(p,nationality,printed_country,origin_operator)),sort_by,group_position)
     @app.post('/players',status_code=201,tags=['Edição'])
     def create_player(body:editor.Player):
         with transaction(path,True) as db: return editor.create_player(db,body)

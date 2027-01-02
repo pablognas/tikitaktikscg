@@ -89,9 +89,10 @@ Aceitação: atualizar banco v0.9 realista de teste, importar JSON/SQLite legado
 | 09 | Implementado em dev.09; aprovado ao solicitar o próximo commit |
 | 10 | Implementado em dev.10; base da etapa adicional solicitada |
 | 11 (adicional) | Implementado em dev.11; base da etapa adicional solicitada |
-| 12 (adicional) | Implementado em dev.12; aguardando playtest |
+| 12 (adicional) | Implementado em dev.12; aprovado ao solicitar o próximo commit |
+| 13 (adicional) | Implementado em dev.13; aguardando playtest |
 
-Próximo: **release v0.10.0**, somente após aprovação da dev.12. Escopo de 10 ampliado pelo usuário para lista de edições e página exclusiva; nenhum dado real migrado. A cada entrega, registrar versão-base real, mudanças, testes efetivamente executados, migrações e decisões técnicas. Guardar ZIP de cada dev.NN; não editar o ZIP anterior. O usuário aprova, reprova ou pede correção (ex.: `dev.01.1`) antes de avançar.
+Próximo: **release v0.10.0**, somente após aprovação da dev.13. Escopo de 10 ampliado pelo usuário para lista de edições e página exclusiva; nenhum dado real migrado. A cada entrega, registrar versão-base real, mudanças, testes efetivamente executados, migrações e decisões técnicas. Guardar ZIP de cada dev.NN; não editar o ZIP anterior. O usuário aprova, reprova ou pede correção (ex.: `dev.01.1`) antes de avançar.
 
 
 ### [x] 11 — Etapa adicional solicitada: cadastros e ordenação (`feat/management-metadata-and-player-sort`)
@@ -101,3 +102,8 @@ Nacionalidade de árbitros, contrato restante de jogadores, cadastro de treinado
 ### [x] 12 — Etapa adicional solicitada: filtros de origem (`feat/player-origin-filters`)
 
 Filtrar por nacionalidade da carta e país do clube impresso, com E/OU inclusivo, isoladamente ou em conjunto; manter busca, filtro de clube atual/agente livre e ordenação. Não alterar origens nas transferências nem automatizar contratação. Esquema 11 preservado. Relatório `../VALIDACAO_DEV_12.md`. Aguardar aprovação da dev.12.
+
+
+### [x] 13 — Etapa adicional solicitada: home e treinador-jogador (`feat/coach-home-and-player`)
+
+Home dos treinadores, filtro nacionalidade, ficha de jogador vinculada com atributos fixos 0 e sem mapas. Sem alterar motor ou regras de resolução de pênaltis; ausência de mapa permanece impeditiva. Identidade e histórico preservados; esquema 11. Relatório `../VALIDACAO_DEV_13.md`. Aguardar aprovação da dev.13.

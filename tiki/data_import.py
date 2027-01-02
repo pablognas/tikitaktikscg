@@ -31,7 +31,9 @@ def integer(x,minimum=0):
 
 def player(p):
     p=obj(p).copy(); pid=ident(p.pop('id')); p.setdefault('grid_cols',8)
-    return {'id':pid,**editor.Player.model_validate(p).model_dump(mode='json')}
+    result={'id':pid,**editor.Player.model_validate(p).model_dump(mode='json')}
+    editor.validate_coach_player_card(result)
+    return result
 
 def read_sqlite(raw):
     with TemporaryDirectory() as tmp:
@@ -204,6 +206,7 @@ def normalize(table,record):
 
 def check_references(db):
     require(not db.execute('PRAGMA foreign_key_check').fetchone(),'Referências ausentes entre os registros importados.')
+    editor.check_coach_players(db)
     competitions.check_group_history(db)
     honours.validate_all(db)
     for result in all_data(db,'results'): history.check_result(db,result)

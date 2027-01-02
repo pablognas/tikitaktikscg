@@ -35,6 +35,59 @@ class Coach(Model):
     morale: StrictInt
     team_id: str|None=None
 
+COACH_PLAYER_PREFIX = 'coach:'
+
+
+def coach_player_id(cid): return COACH_PLAYER_PREFIX + cid
+
+
+def is_coach_player(pid): return pid.startswith(COACH_PLAYER_PREFIX)
+
+
+def coach_player(db,cid):
+    row=db.execute('SELECT data FROM players WHERE id=?',(coach_player_id(cid),)).fetchone()
+    return load(row['data']) if row else None
+
+
+class CoachPlayer(Model):
+    position: Literal['GOL','DEF','MEI','ATA']='MEI'
+
+
+def enable_coach_player(db,cid,body):
+    c=one(db,'coaches',cid); tid=c['team_id']; unlocked(db,tid)
+    require(tid is not None,'Vincule o treinador a um clube antes de habilitá-lo como jogador.')
+    p=coach_player(db,cid)
+    if p:
+        p['position']=body.position
+        db.execute('UPDATE players SET data=? WHERE id=?',(dump(p),p['id']))
+    else:
+        p=Player(name=c['name'],nationality=c['nationality'],team_id=tid,position=body.position,atk=0,ctrl=0,defense=0,ovr=0).model_dump(mode='json')
+        p['id']=coach_player_id(cid)
+        db.execute('INSERT INTO players VALUES(?,?,?)',(p['id'],tid,dump(p)))
+    return p
+
+
+def disable_coach_player(db,cid):
+    one(db,'coaches',cid)
+    p=coach_player(db,cid)
+    require(p is not None,'Treinador não habilitado como jogador.',404)
+    return delete_player(db,p['id'],allow_coach=True)
+
+
+def validate_coach_player_card(p):
+    if is_coach_player(p['id']):
+        require(all(p.get(k)==0 for k in ('atk','ctrl','defense','ovr')) and all(p.get(k) is None for k in ('penalty_shot','penalty_cover','printed_club','printed_country','card_ref','contract_weeks')),'Ficha de treinador-jogador deve ter atributos zero e nenhum mapa, carta ou contrato de jogador.')
+
+
+def check_coach_players(db):
+    for row in db.execute("SELECT data FROM players WHERE id LIKE 'coach:%'"):
+        p=load(row['data']); validate_coach_player_card(p)
+        row=db.execute('SELECT data FROM coaches WHERE id=?',(p['id'][len(COACH_PLAYER_PREFIX):],)).fetchone()
+        require(row is not None,'Ficha de treinador-jogador sem treinador correspondente.')
+        c=load(row['data'])
+        require(all(p[k]==c[k] for k in ('name','nationality','team_id')),'Ficha de treinador-jogador divergente do cadastro do treinador.')
+
+
 def save_coach(db, body, cid=None):
     coach=body.model_dump(mode='json')
     if coach['team_id'] is not None: one(db,'teams',coach['team_id'])
@@ -42,7 +95,15 @@ def save_coach(db, body, cid=None):
         coach['id']=uuid4().hex
         db.execute('INSERT INTO coaches VALUES(?,?,?)',(coach['id'],coach['team_id'],dump(coach)))
     else:
-        one(db,'coaches',cid); coach['id']=cid
+        old=one(db,'coaches',cid); coach['id']=cid
+        p=coach_player(db,cid)
+        if p:
+            unlocked(db,old['team_id'],coach['team_id'])
+            if p['team_id']!=coach['team_id']:
+                p=transfer(db,p['id'],Transfer(to_team_id=coach['team_id'],reason='Mudança de clube do treinador'),allow_coach=True)['player']
+                clear_player_drafts(db,p['id'])
+            p.update(name=coach['name'],nationality=coach['nationality'])
+            db.execute('UPDATE players SET data=? WHERE id=?',(dump(p),p['id']))
         db.execute('UPDATE coaches SET team_id=?,data=? WHERE id=?',(coach['team_id'],dump(coach),cid))
     return coach
 
@@ -53,6 +114,7 @@ def update_coach(db,cid,patch):
 
 def delete_coach(db,cid):
     one(db,'coaches',cid)
+    if coach_player(db,cid): disable_coach_player(db,cid)
     db.execute('DELETE FROM coaches WHERE id=?',(cid,))
     return {'deleted':cid}
 
@@ -193,13 +255,15 @@ def create_player(db,body):
     p['id']=uuid4().hex; db.execute('INSERT INTO players VALUES(?,?,?)',(p['id'],tid,dump(p))); return p
 
 def update_player(db,pid,patch):
+    if is_coach_player(pid): require(set(patch)<= {'condition'},'Edite os dados do treinador na sua home; somente a condição física é editável aqui.')
     p=one(db,'players',pid); unlocked(db,p['team_id']); require('team_id' not in patch and 'id' not in patch,'Use a operação de transferência para mudar o clube.')
     # Registros anteriores não tinham grid_cols; eram todos de oito colunas.
     p.setdefault('grid_cols',8)
     merged=Player.model_validate({**{k:v for k,v in p.items() if k!='id'},**patch}).model_dump(mode='json'); merged['id']=pid
     db.execute('UPDATE players SET data=? WHERE id=?',(dump(merged),pid)); return merged
 
-def transfer(db,pid,body):
+def transfer(db,pid,body,allow_coach=False):
+    require(allow_coach or not is_coach_player(pid),'Altere o clube no cadastro do treinador.')
     p=one(db,'players',pid); src=p['team_id']; dest=body.to_team_id
     require(src!=dest,'Origem e destino iguais.'); unlocked(db,src,dest)
     if dest is not None: one(db,'teams',dest)
@@ -228,7 +292,8 @@ def without_player(lineup,pid):
         lineup['reserves'].remove(pid); return lineup,True
     return lineup,False
 
-def delete_player(db,pid):
+def delete_player(db,pid,allow_coach=False):
+    require(allow_coach or not is_coach_player(pid),'Desabilite a função de jogador na home do treinador.')
     p=one(db,'players',pid)
     # Preserve the existing administrative lock for participating clubs.
     unlocked(db,p['team_id'])
@@ -241,6 +306,18 @@ def delete_player(db,pid):
         if lineup_affected:
             lineup_invalidated=t['default_lineup'] is None
             db.execute('UPDATE teams SET data=? WHERE id=?',(dump(t),t['id']))
+    drafts=clear_player_drafts(db,pid)
+    # Preserve transfer history without retaining the player record. The name
+    # is a historical label, not a new cadastro or free-agent entry.
+    for row in db.execute('SELECT id,data FROM transfers WHERE player_id=?',(pid,)).fetchall():
+        d=load(row['data']); d['player_name']=p['name']; d['player_deleted']=True
+        db.execute('UPDATE transfers SET data=? WHERE id=?',(dump(d),row['id']))
+    db.execute('DELETE FROM players WHERE id=?',(pid,))
+    return {'id':pid,'deleted':True,'default_lineup_affected':lineup_affected,
+            'default_lineup_invalidated':lineup_invalidated,'updated_drafts':drafts}
+
+
+def clear_player_drafts(db,pid):
     # Drafts are editable, not historical snapshots. Reconcile any references
     # (including drafts made before a transfer), and invalidate stale UI versions.
     drafts=[]
@@ -256,11 +333,4 @@ def delete_player(db,pid):
         if changed:
             db.execute('UPDATE matches SET data=?,version=? WHERE id=?',(dump(m),row['version']+1,row['id']))
             drafts.append(row['id'])
-    # Preserve transfer history without retaining the player record. The name
-    # is a historical label, not a new cadastro or free-agent entry.
-    for row in db.execute('SELECT id,data FROM transfers WHERE player_id=?',(pid,)).fetchall():
-        d=load(row['data']); d['player_name']=p['name']; d['player_deleted']=True
-        db.execute('UPDATE transfers SET data=? WHERE id=?',(dump(d),row['id']))
-    db.execute('DELETE FROM players WHERE id=?',(pid,))
-    return {'id':pid,'deleted':True,'default_lineup_affected':lineup_affected,
-            'default_lineup_invalidated':lineup_invalidated,'updated_drafts':drafts}
+    return drafts

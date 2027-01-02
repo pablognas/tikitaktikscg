@@ -1,5 +1,11 @@
 # Changelog — desenvolvimento v0.10
 
+## v0.10.0-dev.13 — feat/coach-home-and-player
+
+- Home de treinadores, filtro de nacionalidade, links das homes dos clubes e jogadores vinculados, carreira como atleta com filtros simultâneos.
+- Ficha vinculada, habilitável/desabilitável, posição configurável, DEF/CTRL/ATK/OVR zero, sem mapas de pênaltis, sem carta ou contrato. Identidade estável, sincronização de dados e clube, condições e escalação normais; histórico preservado.
+- Importação valida integridade do vínculo; schema 11 inalterado. Motor e regras de pênalti inalterados: ausência de mapa impede resolução, não implica erro/gol automático. Relatório `docs/VALIDACAO_DEV_13.md`; aguardar playtest.
+
 ## v0.10.0-dev.12 — feat/player-origin-filters
 
 - Filtros independentes de nacionalidade da carta e país do clube impresso, combináveis por E/OU inclusivo; opções dinâmicas e colunas de origem no cadastro geral.
