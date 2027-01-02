@@ -13,6 +13,14 @@ def require(condition, message, status=422):
 def dump(value): return json.dumps(value, ensure_ascii=False, separators=(',', ':'))
 def load(value): return json.loads(value)
 
+def migrate_contract(data):
+    """Replace legacy weeks without inferring a campaign year. Mutates the copy."""
+    if 'contract_weeks' in data:
+        old=data.pop('contract_weeks')
+        require(old is None or type(old) is int and old>=0,'Contrato legado em semanas inválido.')
+        data.setdefault('contract_until',None)
+    return data
+
 def connect(path):
     db = sqlite3.connect(path, timeout=15); db.row_factory = sqlite3.Row
     db.execute('PRAGMA foreign_keys=ON'); return db
@@ -52,8 +60,16 @@ def init(path):
                 db.execute('INSERT INTO transfers_dev01 SELECT id,player_id,from_team,to_team,data,created_at FROM transfers')
                 db.execute('DROP TABLE transfers')
                 db.execute('ALTER TABLE transfers_dev01 RENAME TO transfers')
-            # dev.11: unknown administrative fields; preserve historical snapshots.
-            for table,field in (('players','contract_weeks'),('referees','nationality')):
+            # dev.14: replace the live player field and legacy transfer metadata.
+            # Historical match snapshots are immutable; import validates them via a copy.
+            for table in ('players','transfers'):
+                for row in db.execute(f'SELECT id,data FROM {table}').fetchall():
+                    data=load(row['data']); before=data.copy()
+                    migrate_contract(data)
+                    if table=='players': data.setdefault('contract_until',None)
+                    if data!=before: db.execute(f'UPDATE {table} SET data=? WHERE id=?',(dump(data),row['id']))
+            # dev.11: unknown referee nationality.
+            for table,field in (('referees','nationality'),):
                 for row in db.execute(f'SELECT id,data FROM {table}').fetchall():
                     data=load(row['data'])
                     if field not in data:

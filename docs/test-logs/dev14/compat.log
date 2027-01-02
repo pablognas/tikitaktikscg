@@ -1,0 +1,4 @@
+dev.13 original: contratos vazios, transferência, treinador-jogador e duelo ativo.
+direct: só campos de contrato substituídos; snapshots e ficha preservados; retomada de duelo OK.
+json: só campos de contrato substituídos; snapshots e ficha preservados; retomada de duelo OK.
+sqlite: só campos de contrato substituídos; snapshots e ficha preservados; retomada de duelo OK.

@@ -60,7 +60,7 @@ class HonoursTests(unittest.TestCase):
         self.assertEqual(self.call('GET','/results'),[])
     def test_backups_preview_merge_replace_and_scope(self):
         self.call('POST','/results',self.result(),201); self.close(); self.call('POST','/honours',self.historical(),201)
-        data=self.call('GET','/data/export'); self.assertEqual(data['schema_version'],11)
+        data=self.call('GET','/data/export'); self.assertEqual(data['schema_version'],12)
         self.assertEqual(len(self.call('GET','/data/export?scope=honours')['data']['honours']),2)
         for raw in (self.api.get('/data/export').content,self.api.get('/data/export?format=sqlite').content):
             with tempfile.TemporaryDirectory() as tmp, TestClient(create_app(Path(tmp)/'restored.db')) as dest:

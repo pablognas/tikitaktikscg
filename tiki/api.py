@@ -38,7 +38,7 @@ class Cancel(Version):
 def create_app(db_path=None):
     path=Path(db_path or os.getenv('TIKI_DB','data/tiki.sqlite3')); init(path)
     with transaction(path,True) as db: history.backfill(db); history.check_links(db); editor.check_coach_players(db)
-    app=FastAPI(title='Tiki-Taktiks Card Game — API Global',version='0.10.0-dev.13',description='Protótipo local; edição administrativa e motor de partidas independentes.')
+    app=FastAPI(title='Tiki-Taktiks Card Game — API Global',version='0.10.0-dev.14',description='Protótipo local; edição administrativa e motor de partidas independentes.')
     @app.exception_handler(RuleError)
     async def rule_error(request,exc): return JSONResponse(status_code=exc.status,content={'detail':str(exc)})
     @app.exception_handler(ValidationError)
@@ -49,7 +49,7 @@ def create_app(db_path=None):
     @app.get('/ui', include_in_schema=False)
     def interface(): return FileResponse(web_dir / 'index.html')
     @app.get('/api-info')
-    def root(): return {'name':'Tiki-Taktiks Card Game','version':'0.10.0-dev.13','docs':'/docs','status':'playtest','modules':['editor','match_engine','competitions','history','statistics','honours','profiles','head_to_head']}
+    def root(): return {'name':'Tiki-Taktiks Card Game','version':'0.10.0-dev.14','docs':'/docs','status':'playtest','modules':['editor','match_engine','competitions','history','statistics','honours','profiles','head_to_head']}
     @app.get('/data/export',tags=['Dados'],response_class=Response)
     def export_data(format:Literal['json','sqlite']='json',scope:Literal['all','teams','players','referees','transfers','matches','competitions','editions','participations','competition_groups','group_moves','fixtures','results','honours','coaches']='all'):
         """Exportação administrativa. Pode conter decks e escolhas secretas de partidas ativas."""

@@ -39,7 +39,7 @@ class OriginTests(unittest.TestCase):
         self.assertEqual(self.names(nationality='Brasil',printed_country='Inglaterra'),['Ambos'])
     def test_read_only_and_backup(self):
         before=self.api.get('/data/export').json();self.names(nationality='Brasil',printed_country='Inglaterra',origin_operator='or')
-        self.assertEqual(self.api.get('/data/export').json()['data'],before['data']);self.assertEqual(before['schema_version'],11)
+        self.assertEqual(self.api.get('/data/export').json()['data'],before['data']);self.assertEqual(before['schema_version'],12)
         for fmt in ('json','sqlite'):
             raw=self.api.get('/data/export',params={'format':fmt}).content
             with tempfile.TemporaryDirectory() as tmp,TestClient(create_app(Path(tmp)/'db.sqlite3')) as api:

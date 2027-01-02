@@ -6,7 +6,7 @@ from contextlib import closing
 from datetime import datetime, timezone
 from uuid import uuid4
 from . import competitions, history, honours, editor, data_export, match_engine as game
-from .store import transaction, load, dump, require, RuleError, all_data
+from .store import transaction, load, dump, require, RuleError, all_data, migrate_contract
 
 LEGACY_TABLES=('teams','players','referees','transfers','matches')
 V2_TABLES=(*LEGACY_TABLES,'competitions','editions','participations')
@@ -30,7 +30,7 @@ def integer(x,minimum=0):
     require(type(x) is int and x>=minimum,'Número inteiro inválido.'); return x
 
 def player(p):
-    p=obj(p).copy(); pid=ident(p.pop('id')); p.setdefault('grid_cols',8)
+    p=migrate_contract(obj(p).copy()); pid=ident(p.pop('id')); p.setdefault('grid_cols',8)
     result={'id':pid,**editor.Player.model_validate(p).model_dump(mode='json')}
     editor.validate_coach_player_card(result)
     return result
@@ -69,8 +69,8 @@ def parse(raw):
     require(0<len(raw)<=MAX_BYTES,'Arquivo vazio ou maior que 100 MiB.',413 if len(raw)>MAX_BYTES else 422)
     if raw.startswith(b'SQLite format 3\x00'): return read_sqlite(raw)
     root=obj(json.loads(raw.decode('utf-8-sig')))
-    require(type(root.get('schema_version')) is int and root['schema_version'] in (1,2,3,4,5,6,7,8,9,10,11) and root.get('administrative') is True,'Use um JSON administrativo exportado em Dados (não uma súmula).')
-    allowed={1:LEGACY_TABLES,2:V2_TABLES,3:V3_TABLES,4:V4_TABLES,5:V8_TABLES,6:V8_TABLES,7:V8_TABLES,8:V8_TABLES,9:V10_TABLES,10:V10_TABLES,11:TABLES}[root['schema_version']]
+    require(type(root.get('schema_version')) is int and root['schema_version'] in (1,2,3,4,5,6,7,8,9,10,11,12) and root.get('administrative') is True,'Use um JSON administrativo exportado em Dados (não uma súmula).')
+    allowed={1:LEGACY_TABLES,2:V2_TABLES,3:V3_TABLES,4:V4_TABLES,5:V8_TABLES,6:V8_TABLES,7:V8_TABLES,8:V8_TABLES,9:V10_TABLES,10:V10_TABLES,11:TABLES,12:TABLES}[root['schema_version']]
     scope=root.get('scope'); require(scope in ('all',*allowed),'Escopo inválido.')
     data=obj(root.get('data')); require(set(data)==(set(allowed) if scope=='all' else {scope}),'Categorias ausentes ou inesperadas no arquivo.')
     return scope,data
@@ -180,7 +180,8 @@ def normalize(table,record):
     d=obj(record).copy(); key=d.pop('id')
     if table=='transfers':
         integer(key,1); stamp=d.pop('created_at'); require(isinstance(stamp,str) and bool(stamp),'Data de transferência inválida.')
-        editor.Transfer.model_validate({k:d[k] for k in ('to_team_id','reason','reference','contract_weeks') if k in d})
+        migrate_contract(d)
+        editor.Transfer.model_validate({k:d[k] for k in ('to_team_id','reason','reference','contract_until') if k in d})
         ident(d['player_id']); require(d['from_team_id']!=d['to_team_id'],'Transferência com origem e destino iguais.')
         require(type(d['default_lineup_invalidated']) is bool,'Histórico de transferência inválido.')
         if 'player_deleted' in d:
@@ -238,7 +239,7 @@ def restore(path,raw,mode,preview,confirm):
             # record may be merged without erasing later metadata. Explicit null
             # or divergent values still conflict.
             if t in ('teams','results','players','referees'):
-                fields={'teams':('colors','stadium','cash_cents'),'results':('performance',),'players':('contract_weeks',),'referees':('nationality',)}[t]
+                fields={'teams':('colors','stadium','cash_cents'),'results':('performance',),'players':('contract_until',),'referees':('nationality',)}[t]
                 for i in items:
                     missing_optional[(t,obj(i).get('id'))]=[k for k in fields if k not in i]
             rows[t]=[normalize(t,i) for i in items]

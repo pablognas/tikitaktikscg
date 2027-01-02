@@ -1,5 +1,11 @@
 # Changelog — desenvolvimento v0.10
 
+## v0.10.0-dev.14 — feat/contract-until-year
+
+- Substitui `contract_weeks` por `contract_until` (último ano inclusive, inteiro 1–9999 ou nulo) nos modelos de jogador/transferência, interface e persistência.
+- Migração direta e importação de backups antigos sem inferir conversão de semanas; preserva snapshots esportivos e vínculos de treinador-jogador. JSON esquema 12, leitura 1–12; merge legado sem o novo campo preserva o ano atual.
+- Sem automação de vencimentos, gestão econômica ou alteração do motor. Relatório `docs/VALIDACAO_DEV_14.md`. Aguardando playtest.
+
 ## v0.10.0-dev.13 — feat/coach-home-and-player
 
 - Home de treinadores, filtro de nacionalidade, links das homes dos clubes e jogadores vinculados, carreira como atleta com filtros simultâneos.

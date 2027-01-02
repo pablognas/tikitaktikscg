@@ -1,6 +1,14 @@
-# Tiki-Taktiks Card Game — Interface / API v0.10.0-dev.13
+# Tiki-Taktiks Card Game — Interface / API v0.10.0-dev.14
 
 **Protótipo de PLAYTEST.** Motor de edição e motor de partidas independentes, coordenados pela API global. Não altera os documentos do projeto nem importa automaticamente regras da gestão de 1872 ou do Futebol XL posicional.
+
+## v0.10.0-dev.14 — Contrato até (ano)
+
+**PLAYTEST.** Base dev.13. O campo administrativo `contract_weeks` foi substituído por `contract_until`: último ano de vigência inclusive (inteiro estrito de 1 a 9999 ou `null`). Cadastro, edição, listagem, home do jogador, elenco na home do clube e transferência usam **Contrato até**. Na transferência para outro clube, informe o novo ano se conhecido; omissão limpa o vínculo anterior. A transferência para agente livre não admite ano de contrato e limpa o campo. A ficha de treinador-jogador permanece sem contrato de jogador. Não há data global, redução automática, vencimento/dispensa automáticos nem cálculo de salários, compensação ou solidariedade. Esta alteração substitui a representação administrativa anterior; não altera o regulamento da gestão.
+
+**API:** `POST /players`, `PATCH /players/{pid}` e `POST /players/{pid}/transfer` aceitam `contract_until` opcional; o antigo campo não é aceito nessas operações. Exemplo de edição: `{"contract_until":1874}`. Transferências novas guardam o novo campo no registro administrativo.
+
+**Migração:** o usuário informou que todos os contratos em semanas da campanha estão vazios. Na abertura do SQLite, remove-se `contract_weeks` dos cadastros e registros de transferências em que existia, com `contract_until=null` quando não há ano. Não há conversão de eventuais semanas não nulas; use o backup anterior se precisar consultá-las. Snapshots de partidas permanecem intactos e a leitura/validação de backups aceita seus campos antigos. O formato JSON passa ao **esquema 12**, com leitura 1–12; mesclar backup de jogador sem o novo campo preserva um ano já registrado. Substituição integral por backup legado inicializa os anos como desconhecidos. Nenhuma tabela nova é necessária (dados de jogadores/transferências são objetos JSON persistidos no SQLite). Encerre dev.13, faça backup de `data/tiki.sqlite3`, copie o banco para a instalação dev.14 e execute `python main.py`. Para rollback, restaure o backup pré-migração na dev.13. Relatório `docs/VALIDACAO_DEV_14.md`.
 
 ## v0.10.0-dev.13 — Commit adicional: home e treinador-jogador
 

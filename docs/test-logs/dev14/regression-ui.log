@@ -1,0 +1,28 @@
+test_active_keeper_and_penalty_maps (tests.test_active_keeper_ui.ActiveKeeperUiTests.test_active_keeper_and_penalty_maps) ... ok
+test_home_filter_enable_and_lineup (tests.test_coach_players_ui.CoachPlayerUiTests.test_home_filter_enable_and_lineup) ... ok
+test_create_edit_participants_and_data_page (tests.test_competitions_ui.CompetitionUiTests.test_create_edit_participants_and_data_page) ... ok
+test_isolated_editions_and_direct_links (tests.test_edition_navigation_ui.EditionNavigationTests.test_isolated_editions_and_direct_links) ... ok
+test_extra_time_form_and_scoreboard (tests.test_extra_time_ui.ExtraTimeUiTests.test_extra_time_form_and_scoreboard) ... ok
+test_manual_fixtures_form_filters_and_delete (tests.test_fixtures_ui.FixtureUiTests.test_manual_fixtures_form_filters_and_delete) ... ok
+test_groups_move_rename_order_and_history (tests.test_groups_ui.GroupUiTests.test_groups_move_rename_order_and_history) ... ok
+test_shared_page_and_filters (tests.test_head_to_head_ui.HeadToHeadUiTests.test_shared_page_and_filters) ... ok
+test_lineups_create_view_edit (tests.test_historical_lineups_ui.HistoricalLineupUiTests.test_lineups_create_view_edit) ... ok
+test_fixture_result_individual_events_and_history (tests.test_history_ui.HistoryUiTests.test_fixture_result_individual_events_and_history) ... ok
+test_manual_title_and_closure (tests.test_honours_ui.HonoursUiTests.test_manual_title_and_closure) ... ok
+test_random_kickoff_form_and_report (tests.test_kickoff_ui.KickoffUiTests.test_random_kickoff_form_and_report) ... ok
+test_attributes_live_preview_and_persistence (tests.test_lineup_ui.LineupUiTests.test_attributes_live_preview_and_persistence) ... ok
+test_dynamic_groups_dropdown_drag_validation_and_cancel (tests.test_lineup_ui.LineupUiTests.test_dynamic_groups_dropdown_drag_validation_and_cancel) ... ok
+test_initial_lineups_in_match_timeline (tests.test_lineup_ui.LineupUiTests.test_initial_lineups_in_match_timeline) ... ok
+test_forms_order_and_pitch (tests.test_management_dev11_ui.ManagementUiTests.test_forms_order_and_pitch) ... ok
+test_play_resume_and_link_finished_fixture (tests.test_match_integration_ui.IntegrationUiTests.test_play_resume_and_link_finished_fixture) ... ok
+test_combined_filters (tests.test_player_origins_ui.PlayerOriginUiTests.test_combined_filters) ... ok
+test_club_profile_player_career_and_manual_performance (tests.test_profiles_ui.ProfilesUiTests.test_club_profile_player_career_and_manual_performance) ... ok
+test_shootout_form_and_scoreboard (tests.test_shootout_ui.ShootoutUiTests.test_shootout_form_and_scoreboard) ... ok
+test_sidebar_persistence_layout_and_match_selection (tests.test_sidebar_ui.SidebarUiTests.test_sidebar_persistence_layout_and_match_selection) ... ok
+test_tables_and_refresh (tests.test_standings_ui.StandingsUiTests.test_tables_and_refresh) ... ok
+test_viewports_pagination_and_penalty_maps (tests.test_widescreen_ui.WidescreenUiTests.test_viewports_pagination_and_penalty_maps) ... ok
+
+----------------------------------------------------------------------
+Ran 23 tests in 56.781s
+
+OK

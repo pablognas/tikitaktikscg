@@ -23,7 +23,7 @@ def snapshot(path, scope):
                 data[table]=all_data(db,table)
                 if table=='players':
                     for p in data[table]: p.setdefault('grid_cols',8)
-        return {'schema_version':11,'api_version':'0.10.0-dev.13','exported_at':datetime.now(timezone.utc).isoformat(),'scope':scope,'administrative':True,'data':data}
+        return {'schema_version':12,'api_version':'0.10.0-dev.14','exported_at':datetime.now(timezone.utc).isoformat(),'scope':scope,'administrative':True,'data':data}
 
 
 def sqlite_backup(path):

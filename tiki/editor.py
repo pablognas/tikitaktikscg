@@ -76,7 +76,7 @@ def disable_coach_player(db,cid):
 
 def validate_coach_player_card(p):
     if is_coach_player(p['id']):
-        require(all(p.get(k)==0 for k in ('atk','ctrl','defense','ovr')) and all(p.get(k) is None for k in ('penalty_shot','penalty_cover','printed_club','printed_country','card_ref','contract_weeks')),'Ficha de treinador-jogador deve ter atributos zero e nenhum mapa, carta ou contrato de jogador.')
+        require(all(p.get(k)==0 for k in ('atk','ctrl','defense','ovr')) and all(p.get(k) is None for k in ('penalty_shot','penalty_cover','printed_club','printed_country','card_ref','contract_until')),'Ficha de treinador-jogador deve ter atributos zero e nenhum mapa, carta ou contrato de jogador.')
 
 
 def check_coach_players(db):
@@ -158,7 +158,7 @@ class Player(Model):
     position: Literal['GOL','DEF','MEI','ATA']
     atk: StrictInt=Field(ge=0); ctrl: StrictInt=Field(ge=0); defense: StrictInt=Field(ge=0)
     ovr: StrictInt|None=Field(default=None,ge=0)
-    contract_weeks: StrictInt|None=Field(default=None,ge=0)
+    contract_until: StrictInt|None=Field(default=None,ge=1,le=9999)
     nationality: str|None=None; printed_club: str|None=None; printed_country: str|None=None; card_ref: str|None=None
     penalty_shot: list[tuple[StrictInt,StrictInt]]|tuple[StrictInt,StrictInt]|None=None
     penalty_cover: list[tuple[StrictInt,StrictInt]]|None=None
@@ -184,7 +184,7 @@ class Transfer(Model):
     to_team_id: str|None
     reason: str=Field(min_length=1)
     reference: str|None=None
-    contract_weeks: StrictInt|None=Field(default=None,ge=0)
+    contract_until: StrictInt|None=Field(default=None,ge=1,le=9999)
     # Administrativo: não calcula nem aprova contrato/compensação.
 
 def active_team(db,tid):
@@ -267,7 +267,7 @@ def transfer(db,pid,body,allow_coach=False):
     p=one(db,'players',pid); src=p['team_id']; dest=body.to_team_id
     require(src!=dest,'Origem e destino iguais.'); unlocked(db,src,dest)
     if dest is not None: one(db,'teams',dest)
-    else: require(body.contract_weeks is None,'Agente livre não recebe novo contrato na transferência.')
+    else: require(body.contract_until is None,'Agente livre não recebe novo contrato na transferência.')
     invalidated=False
     if src is not None:
         t=one(db,'teams',src); ls=t['default_lineup']
@@ -275,7 +275,7 @@ def transfer(db,pid,body,allow_coach=False):
             if pid in ls['reserves']: ls['reserves'].remove(pid)
             else: t['default_lineup']=None; invalidated=True
             db.execute('UPDATE teams SET data=? WHERE id=?',(dump(t),src))
-    p['team_id']=dest; p['contract_weeks']=body.contract_weeks if dest is not None else None; db.execute('UPDATE players SET team_id=?,data=? WHERE id=?',(dest,dump(p),pid))
+    p['team_id']=dest; p['contract_until']=body.contract_until if dest is not None else None; db.execute('UPDATE players SET team_id=?,data=? WHERE id=?',(dest,dump(p),pid))
     data={**body.model_dump(),'player_id':pid,'from_team_id':src,'default_lineup_invalidated':invalidated}
     cur=db.execute('INSERT INTO transfers(player_id,from_team,to_team,data) VALUES(?,?,?,?)',(pid,src,dest,dump(data)))
     return {'transfer_id':cur.lastrowid,**data,'player':p}

@@ -46,7 +46,7 @@ class CoachPlayerTests(unittest.TestCase):
         self.assertEqual(pid,'coach:'+c['id']);self.assertEqual([p[k] for k in ('defense','ctrl','atk','ovr')],[0]*4)
         self.assertIsNone(p['penalty_shot']);self.assertIsNone(p['penalty_cover']);self.assertIsNone(p['condition']);self.assertEqual(self.enable(c),p)
         self.assertEqual(len(self.call('GET','/players?team_id='+self.teams['home'])),1)
-        for data in ({'atk':1},{'penalty_shot':[[1,1]]},{'name':'Outro'},{'position':'GOL'},{'contract_weeks':26}):self.call('PATCH',pu,data,422)
+        for data in ({'atk':1},{'penalty_shot':[[1,1]]},{'name':'Outro'},{'position':'GOL'},{'contract_until':1872}):self.call('PATCH',pu,data,422)
         self.call('POST',pu+'/transfer',{'to_team_id':self.teams['away'],'reason':'Teste'},422)
         self.call('DELETE',pu,status=422)
         self.call('PATCH',pu,{'condition':ZERO}); self.assertEqual(self.enable(c,'GOL')['condition'],ZERO)
@@ -79,7 +79,7 @@ class CoachPlayerTests(unittest.TestCase):
         self.call('PATCH',url,{'team_id':self.teams['away']});self.assertEqual(self.call('GET',url+'/home?team_id='+self.teams['away'])['career']['totals']['appearances'],0)
     def test_drafts_and_backups(self):
         c=self.coach();p=self.enable(c);pid=p['id'];url='/coaches/'+c['id'];self.call('PATCH','/players/'+pid,{'condition':ZERO});self.seed_lineups(p);m=self.draft(new_flow=True)
-        before=self.call('GET','/data/export');self.assertEqual(before['schema_version'],11)
+        before=self.call('GET','/data/export');self.assertEqual(before['schema_version'],12)
         for fmt in ('json','sqlite'):
             data=self.c.get('/data/export?format='+fmt).content
             with tempfile.TemporaryDirectory() as tmp,TestClient(create_app(Path(tmp)/'db')) as dst:
